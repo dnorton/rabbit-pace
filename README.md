@@ -30,6 +30,16 @@ In a terminal the table is coloured: splits faster than the target pace are
 green, slower ones yellow, and the halfway row is highlighted. Colours are
 turned off automatically when output is piped or `NO_COLOR` is set.
 
+## Web app (iPhone and Android)
+
+rabbit also runs in the browser at **https://dnorton.github.io/rabbit-pace/**,
+with the same calculations as the CLI: splits, negative splits, fuel stops,
+race equivalents and training zones.
+
+To install it on an iPhone, open that link in Safari, tap the Share button and
+choose **Add to Home Screen**. It then opens full-screen like an app and works
+offline, so it's there at the start line even with no signal.
+
 ## Install
 
 ### Homebrew (macOS and Linux)
@@ -332,6 +342,25 @@ go test ./...                                     # run the tests
 go build ./cmd/rabbit                             # creates ./rabbit
 docker build -t rabbit .                          # build the Docker image
 ```
+
+### The web app
+
+The web app in [`web/`](web/) is plain HTML, CSS and JavaScript with no
+JavaScript build step. The calculations come from the CLI's own Go code,
+compiled to WebAssembly: `buildReport` in `main.go` works out a report from
+CLI-style flags, and [`main_wasm.go`](cmd/rabbit/main_wasm.go) exposes it to
+JavaScript as `rabbit.calc(args)`, which returns the report as JSON.
+
+```bash
+scripts/build-web.sh                  # builds web/rabbit.wasm and copies wasm_exec.js
+python3 -m http.server -d web         # then open http://localhost:8000
+python3 scripts/make-icons.py         # redraw the app icons (needs Pillow)
+```
+
+Every push to `main` deploys it to GitHub Pages
+([`.github/workflows/pages.yml`](.github/workflows/pages.yml)). The service
+worker serves the cached app first and fetches updates in the background, so
+a new version appears the second time the app is opened after a deploy.
 
 ## Releasing
 

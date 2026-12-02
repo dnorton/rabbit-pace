@@ -8,14 +8,11 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"os"
 	"runtime/debug"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/charmbracelet/colorprofile"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -74,16 +71,6 @@ Examples:
   rabbit -time 45:30 -dist 10k -zones
 `
 
-func main() {
-	// colorprofile drops or downgrades colours to suit the terminal, and
-	// strips them entirely when output is piped or NO_COLOR is set.
-	out := colorprofile.NewWriter(os.Stdout, os.Environ())
-	if err := run(os.Args[1:], out); err != nil {
-		fmt.Fprintln(os.Stderr, "rabbit:", err)
-		os.Exit(1)
-	}
-}
-
 func run(args []string, out io.Writer) error {
 	if len(args) == 0 {
 		fmt.Fprint(out, usage)
@@ -110,6 +97,22 @@ func run(args []string, out io.Writer) error {
 // runCalc works out whichever of time, pace and distance wasn't given,
 // then prints a summary and (unless -only) a split table.
 func runCalc(args []string, out io.Writer) error {
+	r, md, err := buildReport(args)
+	if errors.Is(err, flag.ErrHelp) { // -h anywhere
+		fmt.Fprint(out, usage)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return r.write(out, md)
+}
+
+// buildReport parses rabbit's flags and works out the report they ask
+// for, without rendering it. It also reports whether -md was given. The
+// CLI and the web app (main_wasm.go) both call it. It returns
+// flag.ErrHelp if -h was given.
+func buildReport(args []string) (Report, bool, error) {
 	fs := flag.NewFlagSet("rabbit", flag.ContinueOnError)
 	timeStr := fs.String("time", "", "finish time, e.g. 45:30 or 3:00:00")
 	paceStr := fs.String("pace", "", "pace per -unit, e.g. 4:30")
@@ -131,11 +134,7 @@ func runCalc(args []string, out io.Writer) error {
 	// flag package print them along with the whole usage text.
 	fs.SetOutput(io.Discard)
 	if err := parseFlags(fs, args); err != nil {
-		if errors.Is(err, flag.ErrHelp) { // -h anywhere
-			fmt.Fprint(out, usage)
-			return nil
-		}
-		return err
+		return Report{}, false, err
 	}
 
 	given := 0
@@ -145,13 +144,13 @@ func runCalc(args []string, out io.Writer) error {
 		}
 	}
 	if given != 2 {
-		return errors.New("give exactly two of -time, -pace and -dist; rabbit works out the third")
+		return Report{}, false, errors.New("give exactly two of -time, -pace and -dist; rabbit works out the third")
 	}
 	if *only && (*everyStr != "" || *halfway || *fuelStr != "") {
-		return errors.New("-every, -halfway and -fuel change the split table, which -only leaves out")
+		return Report{}, false, errors.New("-every, -halfway and -fuel change the split table, which -only leaves out")
 	}
 	if *equiv && *zones {
-		return errors.New("use either -equiv or -zones, not both")
+		return Report{}, false, errors.New("use either -equiv or -zones, not both")
 	}
 	if *equiv || *zones {
 		name := "-equiv"
@@ -159,50 +158,50 @@ func runCalc(args []string, out io.Writer) error {
 			name = "-zones"
 		}
 		if *only || *everyStr != "" || *halfway || *fuelStr != "" {
-			return fmt.Errorf("%s replaces the split table, so it can't be used with -only, -every, -halfway or -fuel", name)
+			return Report{}, false, fmt.Errorf("%s replaces the split table, so it can't be used with -only, -every, -halfway or -fuel", name)
 		}
 	}
 	if *neg != 0 && *pos != 0 {
-		return errors.New("use either -neg or -pos, not both")
+		return Report{}, false, errors.New("use either -neg or -pos, not both")
 	}
 	for _, p := range []float64{*neg, *pos} {
 		if p < 0 || p > 50 {
-			return fmt.Errorf("split percent %g must be between 0 and 50", p)
+			return Report{}, false, fmt.Errorf("split percent %g must be between 0 and 50", p)
 		}
 	}
 	skew := (*neg - *pos) / 100
 
 	unit, err := ParseUnit(*unitStr)
 	if err != nil {
-		return err
+		return Report{}, false, err
 	}
 	var total, pace time.Duration
 	var meters float64
 	if *timeStr != "" {
 		if total, err = ParseClock(*timeStr); err != nil {
-			return err
+			return Report{}, false, err
 		}
 	}
 	if *paceStr != "" {
 		if pace, err = ParseClock(*paceStr); err != nil {
-			return err
+			return Report{}, false, err
 		}
 	}
 	if *distStr != "" {
 		if meters, err = ParseDistance(*distStr, unit); err != nil {
-			return err
+			return Report{}, false, err
 		}
 	}
 	var fuel FuelEvery
 	if *fuelStr != "" {
 		if fuel, err = ParseFuel(*fuelStr, unit); err != nil {
-			return err
+			return Report{}, false, err
 		}
 	}
 	interval := unit.Meters
 	if *everyStr != "" {
 		if interval, err = ParseDistance(*everyStr, unit); err != nil {
-			return err
+			return Report{}, false, err
 		}
 	}
 
@@ -267,21 +266,21 @@ func runCalc(args []string, out io.Writer) error {
 	}
 	if *vdot || *equiv || *zones {
 		if err := checkVDOTRange(meters); err != nil {
-			return err
+			return Report{}, false, err
 		}
 		score := VDOT(meters, total)
 		r.Summary = append(r.Summary, Field{Label: "VDOT", Value: fmt.Sprintf("%.1f", score)})
 		if *equiv {
 			r.Table = equivTable(score, meters, total, unit, *mph, *kph)
-			return r.write(out, *md)
+			return r, *md, nil
 		}
 		if *zones {
 			r.Table = zonesTable(Zones(score), *mph, *kph)
-			return r.write(out, *md)
+			return r, *md, nil
 		}
 	}
 	if *only {
-		return r.write(out, *md)
+		return r, *md, nil
 	}
 
 	// Marker rows (halfway, fuel stops) sit between the splits. One that
@@ -339,7 +338,7 @@ func runCalc(args []string, out io.Writer) error {
 		t.Rows = append(t.Rows, row(label, s, FormatClock(s.Time), len(tags) > 0))
 	}
 	r.Table = t
-	return r.write(out, *md)
+	return r, *md, nil
 }
 
 // parseFlags parses args into fs and rejects anything left over. The flag

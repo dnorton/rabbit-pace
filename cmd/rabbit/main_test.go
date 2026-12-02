@@ -1,6 +1,9 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
+	"flag"
 	"io"
 	"strings"
 	"testing"
@@ -62,5 +65,32 @@ func TestRunHelpFlag(t *testing.T) {
 	var buf strings.Builder
 	if err := run([]string{"-pace", "4:30", "-h"}, &buf); err != nil {
 		t.Errorf("-h returned error: %v", err)
+	}
+}
+
+// TestBuildReportJSON pins the JSON field names web/app.js reads from
+// the WebAssembly build.
+func TestBuildReportJSON(t *testing.T) {
+	r, md, err := buildReport([]string{"-pace", "4:30", "-dist", "5k", "-every", "2k", "-halfway", "-neg", "2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if md {
+		t.Error("md = true without -md")
+	}
+	b, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"summary":`, `"label":"Time"`, `"calculated":true`, `"table":`, `"headers":`, `"rows":`, `"cells":`, `"highlight":true`, `"trend":`, `"trendCols":`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("JSON is missing %s:\n%s", want, b)
+		}
+	}
+}
+
+func TestBuildReportHelp(t *testing.T) {
+	if _, _, err := buildReport([]string{"-pace", "4:30", "-h"}); !errors.Is(err, flag.ErrHelp) {
+		t.Errorf("buildReport(-h) error = %v, want flag.ErrHelp", err)
 	}
 }
