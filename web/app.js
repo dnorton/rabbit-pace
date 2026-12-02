@@ -606,7 +606,11 @@ $("#both").addEventListener("click", () => {
 
 const RACE_NAMES = { "5k": "5K", "10k": "10K", half: "Half marathon", marathon: "Marathon" };
 const BAND_ROWS = 30; // rows that fit on one strip at full size (about 16 cm)
-const BAND_STRIPS = 4; // strips side by side across one page
+const BAND_STRIPS = 3; // strips side by side across one page
+
+// Short marker names for the band's narrow first column: "Halfway" is
+// "Half" and "Fuel 2" is "Fuel".
+const bandName = (name) => name.replace(/halfway/gi, (h) => h.slice(0, 4)).replace(/(fuel) \d+/gi, "$1");
 
 // The band: the splits as they're shown, in as few strips as will hold
 // them, side by side on one page. Each strip repeats the header. Past
@@ -638,7 +642,7 @@ function bandStrips(report, unit) {
           el("th", {}, unit), ...(skew ? [el("th", {}, "pace")] : []), el("th", {}, "time"))),
         el("tbody", {}, ...chunk.map((r) =>
           el("tr", { class: r.kind || undefined },
-            el("td", {}, r.marker ? `${r.marker} ${r.dist}` : r.dist + (r.tags ? ` · ${r.tags}` : "")),
+            el("td", {}, r.marker ? `${bandName(r.marker)} ${r.dist}` : r.dist + (r.tags ? ` ${bandName(r.tags)}` : "")),
             ...(skew ? [el("td", {}, r.pace)] : []),
             el("td", {}, r.total))))),
       el("div", { class: "strip-tape" }, "Tape here")));
