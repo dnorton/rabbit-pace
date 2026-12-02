@@ -1,121 +1,105 @@
 // rabbit web app. The calculations run in rabbit.wasm, the same Go code
-// as the CLI: this file turns the form into CLI-style flags, calls
-// rabbit.calc(args) and renders the report it returns.
+// as the CLI: this file keeps the form's state, turns it into CLI flags,
+// calls rabbit.calc(args) and renders the JSON report it returns.
 "use strict";
 
-const form = document.getElementById("form");
-const summaryBox = document.getElementById("summary");
-const tableBox = document.getElementById("table");
-const copyButton = document.getElementById("copy");
-const STORAGE_KEY = "rabbit:form";
+const $ = (sel) => document.querySelector(sel);
+const STORAGE_KEY = "rabbit:v3";
 
-// First-run example, so the page shows a result straight away.
-const DEFAULTS = { solve: "time", unit: "km", paceM: "5", paceS: "00", dist: "10k" };
+const UNIT_METERS = { km: 1000, mi: 1609.344 };
+const PRESETS = { "5k": 5000, "10k": 10000, half: 21097.5, marathon: 42195 };
+// Pace slider range, in seconds per unit: 3:00-8:00 /km, 4:50-12:50 /mi.
+// Kept narrow so a phone-width drag moves about a second at a time.
+const PACE_RANGE = { km: [180, 480], mi: [290, 770] };
+// Time slider range when distance is being calculated: 5 min to 5 h.
+const OPEN_TIME_RANGE = [300, 18000];
+
+// The whole form. time and pace are seconds (pace per unit), kept
+// unrounded so switching units or what's calculated doesn't drift; dist
+// is a preset key or a number in the current unit.
+//
+// There's no "calculate" switch: each edit decides what follows it.
+// Changing the pace or the distance updates the time; changing the time
+// updates the pace. With the distance unlocked (solveDist), changing the
+// time or pace updates the distance instead. solve records which value
+// follows.
+const DEFAULTS = {
+  unit: "km",
+  solve: "time",
+  both: false,
+  solveDist: false,
+  dist: "10k",
+  time: null,
+  pace: 300,
+  tab: "splits",
+  every: "",
+  skew: "0",
+  fuel: "",
+};
+const state = load();
 
 let ready = false;
 let markdown = "";
 
-// ---- Form state ---------------------------------------------------------
+// ---- Small helpers --------------------------------------------------------
 
-function readForm() {
-  const v = Object.fromEntries(new FormData(form));
-  v.halfway = form.halfway.checked;
-  v.mph = form.mph.checked;
-  v.kph = form.kph.checked;
-  return v;
-}
-
-function saveForm() {
+function load() {
+  let saved = {};
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(readForm()));
-  } catch {
-    // Private browsing or storage full: not worth bothering the user.
-  }
-}
-
-function restoreForm() {
-  let saved = DEFAULTS;
-  try {
-    saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || DEFAULTS;
+    saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
   } catch {}
-  for (const el of form.elements) {
-    if (!el.name || !(el.name in saved)) continue;
-    const value = saved[el.name];
-    if (el.type === "radio") el.checked = el.value === value;
-    else if (el.type === "checkbox") el.checked = Boolean(value);
-    else el.value = value;
-  }
+  const s = { ...DEFAULTS, ...saved };
+  if (!["time", "pace", "dist"].includes(s.solve) || (s.solve === "dist" && !s.solveDist)) s.solve = "time";
+  return s;
 }
 
-// Show the inputs that apply: the two that aren't being worked out, the
-// custom distance box, and the split options for the splits view.
-function updateVisibility(v) {
-  for (const row of form.querySelectorAll("[data-field]")) {
-    let show = row.dataset.field !== v.solve;
-    if ("custom" in row.dataset) show = show && v.dist === "custom";
-    row.hidden = !show;
-  }
-  for (const el of form.querySelectorAll("[data-view]")) {
-    el.hidden = el.dataset.view !== v.view;
-  }
-  for (const el of form.querySelectorAll(".unit-name")) {
-    el.textContent = el.closest("#pace-label") ? "/" + v.unit : v.unit;
-  }
-  const skew = Number(v.skew);
-  form.querySelector("#skewOut").value =
-    skew > 0 ? `Negative ${skew}%` : skew < 0 ? `Positive ${-skew}%` : "Even";
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {} // private browsing or storage full: not worth a fuss
 }
 
-// ---- Form to flags ------------------------------------------------------
-
-const digits = (s) => (s || "").trim();
-
-function clock(...parts) {
-  if (parts.every((p) => digits(p) === "")) return "";
-  return parts.map((p) => digits(p) || "0").join(":");
+// "4530" -> "45:30", "30000" -> "3:00:00", "5" -> "0:05".
+function fmtClock(digits) {
+  if (!digits) return "";
+  const p = digits.padStart(3, "0");
+  const ss = p.slice(-2);
+  const rest = p.slice(0, -2);
+  if (rest.length > 2) return `${Number(rest.slice(0, -2))}:${rest.slice(-2)}:${ss}`;
+  return `${Number(rest)}:${ss}`;
 }
 
-// toArgs returns the CLI flags for the form, or a string saying what's
-// missing.
-function toArgs(v) {
-  const args = ["-unit", v.unit];
-  const time = clock(v.timeH, v.timeM, v.timeS);
-  const pace = clock(v.paceM, v.paceS);
-  let dist = v.dist;
-  if (dist === "custom") dist = digits(v.distCustom) && digits(v.distCustom) + v.unit;
+// "1:02:03" -> "10203"
+const digitsOf = (clock) => clock.replace(/\D/g, "").replace(/^0+/, "");
 
-  const need = { time: "a time", pace: "a pace", dist: "a distance" };
-  const have = { time, pace, dist };
-  const missing = Object.keys(have).filter((k) => k !== v.solve && !have[k]);
-  if (missing.length) return `Enter ${missing.map((k) => need[k]).join(" and ")}.`;
-  for (const k of Object.keys(have)) {
-    if (k !== v.solve) args.push("-" + k, have[k]);
-  }
-
-  if (v.view === "equiv") args.push("-equiv");
-  else if (v.view === "zones") args.push("-zones");
-  else {
-    if (digits(v.every)) args.push("-every", digits(v.every) + v.unit);
-    const skew = Number(v.skew);
-    if (skew > 0) args.push("-neg", String(skew));
-    if (skew < 0) args.push("-pos", String(-skew));
-    if (digits(v.fuel)) args.push("-fuel", digits(v.fuel) + v.fuelUnit);
-    if (v.halfway) args.push("-halfway");
-  }
-  if (v.mph) args.push("-mph");
-  if (v.kph) args.push("-kph");
-  return args;
+// Digit strings to seconds and back. digitsFor rounds to the second.
+function secondsOf(digits) {
+  const p = digits.padStart(6, "0");
+  return Number(p.slice(0, -4)) * 3600 + Number(p.slice(-4, -2)) * 60 + Number(p.slice(-2));
+}
+function digitsFor(secs) {
+  secs = Math.round(secs);
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor(secs / 60) % 60;
+  const s = secs % 60;
+  const pad = (n) => String(n).padStart(2, "0");
+  return digitsOf(h ? `${h}${pad(m)}${pad(s)}` : `${m}${pad(s)}`);
 }
 
-// The engine's errors name CLI flags; name the form fields instead.
-function friendlyError(msg) {
-  return msg
-    .replace(/-fuel\b/g, "fuel interval")
-    .replace(/-every\b/g, "split length")
-    .replace(/^./, (c) => c.toUpperCase());
+const round2 = (x) => String(Math.round(x * 100) / 100);
+
+// A clock string for the engine, keeping fractions of a second.
+function clockArg(t) {
+  const h = Math.floor(t / 3600);
+  const m = Math.floor(t / 60) % 60;
+  return `${h}:${m}:${(t - h * 3600 - m * 60).toFixed(3)}`;
 }
 
-// ---- Rendering ----------------------------------------------------------
+// The distance in the current unit, as a number, or NaN.
+function distInUnit() {
+  const m = PRESETS[state.dist];
+  return m ? m / UNIT_METERS[state.unit] : parseFloat(state.dist);
+}
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -126,92 +110,371 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
-function renderReport(report, view) {
-  summaryBox.replaceChildren(
-    el("dl", { class: "summary" },
-      ...report.summary.map((f) =>
-        el("div", { class: f.calculated ? "calc" : undefined },
-          el("dt", {}, f.label), el("dd", {}, f.value)))));
+// ---- Talking to the engine ----------------------------------------------
 
-  const parts = [];
-  const t = report.table;
-  if (t) {
-    const left = new Set(t.leftCols || []);
-    const trend = new Set(t.trendCols || []);
-    const cls = (i, extra) => [left.has(i) && "left", extra].filter(Boolean).join(" ") || undefined;
-    const head = el("tr", {}, ...t.headers.map((h, i) => el("th", { scope: "col", class: cls(i) }, h)));
-    const rows = t.rows.map((row) =>
-      el("tr", { class: row.highlight ? "mark" : undefined },
-        ...row.cells.map((c, i) => {
-          let tone;
-          if (trend.has(i) && row.trend) tone = row.trend < 0 ? "faster" : "slower";
-          return el(i === 0 ? "th" : "td", { scope: i === 0 ? "row" : undefined, class: cls(i, tone) }, c);
-        })));
-    parts.push(el("div", { class: "table-wrap" }, el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows))));
+// baseArgs returns the flags for the two given values, or a message
+// saying what's missing.
+function baseArgs() {
+  const args = ["-unit", state.unit];
+  const values = {
+    dist: PRESETS[state.dist] ? state.dist : state.dist && state.dist + state.unit,
+    time: state.time > 0 && clockArg(state.time),
+    pace: state.pace > 0 && clockArg(state.pace),
+  };
+  const names = { dist: "a distance", time: "a time", pace: "a pace" };
+  for (const k of ["dist", "time", "pace"]) {
+    if (k === state.solve) continue;
+    if (!values[k] || parseFloat(values[k]) === 0 && k === "dist") return `Enter ${names[k]}.`;
+    args.push("-" + k, values[k]);
   }
-  if (view === "equiv" || view === "zones") {
-    parts.push(el("p", { class: "hint" },
-      "Use a recent race you ran all-out, not a goal time. Predictions assume equal training for each distance."));
-  }
-  tableBox.replaceChildren(...parts);
+  return args;
 }
 
-function showMessage(text, isError) {
-  summaryBox.replaceChildren(el("p", { class: isError ? "error" : "status" }, text));
-  tableBox.replaceChildren();
-  markdown = "";
-  copyButton.hidden = true;
+function panelArgs() {
+  if (state.tab === "equiv") return ["-equiv"];
+  if (state.tab === "zones") return ["-zones"];
+  const args = ["-halfway"];
+  if (state.every) args.push("-every", state.every);
+  const skew = Number(state.skew);
+  if (skew > 0) args.push("-neg", String(skew));
+  if (skew < 0) args.push("-pos", String(-skew));
+  if (state.fuel) args.push("-fuel", state.fuel);
+  return args;
+}
+
+function calc(args) {
+  return JSON.parse(globalThis.rabbit.calc(args));
+}
+
+// The engine's errors name CLI flags; say it in the form's words.
+function friendly(msg) {
+  return msg.replace(/-fuel\b/g, "fuel").replace(/-every\b/g, "split length").replace(/^./, (c) => c.toUpperCase());
+}
+
+const field = (report, label) => report.summary.find((f) => f.label === label)?.value || "";
+
+// Work out the updated value exactly, rather than reading back the
+// engine's rounded display, so editing it later doesn't drift.
+function solveExactly() {
+  const d = distInUnit();
+  if (state.solve === "time") state.time = state.pace * d;
+  else if (state.solve === "pace") state.pace = state.time / d;
+  else state.dist = String(state.time / state.pace);
+}
+
+// After the user changes field k, which value should follow it?
+function edited(k) {
+  if (k === "dist") state.solve = "time";
+  else if (state.solveDist) state.solve = "dist";
+  else state.solve = k === "time" ? "pace" : "time";
+}
+
+const OTHER = { km: "mi", mi: "km" };
+
+// A cell showing value, plus its other-unit equivalent when "Both units"
+// is on.
+function withAlt(value, alt) {
+  return state.both && alt ? [value, el("small", { class: "alt" }, ` (${alt})`)] : [value];
+}
+
+// A distance in the table's unit, converted to the other unit.
+const altDist = (d) => round2(parseFloat(d) * UNIT_METERS[state.unit] / UNIT_METERS[OTHER[state.unit]]);
+
+// ---- Rendering ----------------------------------------------------------
+
+const inputs = { dist: $("#dist"), time: $("#time"), pace: $("#pace") };
+const sliders = { time: $("#time-slider"), pace: $("#pace-slider") };
+
+function displayValue(k) {
+  if (k === "dist") return state.dist ? round2(distInUnit()) : "";
+  return state[k] > 0 ? fmtClock(digitsFor(state[k])) : "";
+}
+
+// Slider ranges, in seconds. Both are negated so that right is faster.
+function sliderRange(k) {
+  const [lo, hi] = PACE_RANGE[state.unit];
+  if (k === "pace") return [lo, hi];
+  const d = distInUnit();
+  // While distance follows, a range based on it would shift mid-drag.
+  return d > 0 && state.solve !== "dist" ? [lo * d, hi * d] : OPEN_TIME_RANGE;
+}
+
+function renderForm(sub = {}) {
+  for (const r of document.querySelectorAll('input[name="unit"]')) r.checked = r.value === state.unit;
+  for (const r of document.querySelectorAll('input[name="tab"]')) r.checked = r.value === state.tab;
+  for (const n of document.querySelectorAll(".unit-name")) n.textContent = state.unit;
+
+  for (const [k, input] of Object.entries(inputs)) {
+    input.closest(".field").classList.toggle("updated", k === state.solve);
+    if (document.activeElement !== input) input.value = displayValue(k);
+  }
+  for (const [k, slider] of Object.entries(sliders)) {
+    const [lo, hi] = sliderRange(k);
+    slider.min = String(-Math.round(hi));
+    slider.max = String(-Math.round(lo));
+    if (state[k] > 0) slider.value = String(-Math.round(state[k]));
+  }
+  for (const chip of document.querySelectorAll(".chip")) {
+    chip.setAttribute("aria-pressed", String(state.dist === chip.dataset.dist && state.solve !== "dist"));
+  }
+
+  // The "every" default follows the unit; the explicit 1-unit entry would
+  // duplicate it.
+  const every = $("#every");
+  every.options[0].textContent = state.unit === "km" ? "Every km" : "Every mile";
+  every.querySelector(`option[value="${state.unit === "km" ? "1k" : "1mi"}"]`).hidden = true;
+  every.querySelector(`option[value="${state.unit === "km" ? "1mi" : "1k"}"]`).hidden = false;
+  every.value = state.every;
+  $("#skew").value = state.skew;
+  $("#fuel").value = state.fuel;
+  for (const select of document.querySelectorAll(".pill select")) {
+    const opt = select.selectedOptions[0];
+    select.parentElement.querySelector(".pill-text").textContent = opt.dataset.short || opt.textContent;
+  }
+  for (const p of document.querySelectorAll(".split-only")) p.hidden = state.tab !== "splits";
+  $("#both").setAttribute("aria-pressed", String(state.both));
+  $("#both").textContent = `${state.unit} + ${OTHER[state.unit]}`;
+  const lock = $("#dist-lock");
+  lock.setAttribute("aria-pressed", String(!state.solveDist));
+  lock.querySelector(".lock-text").textContent = state.solveDist
+    ? "Distance follows time and pace"
+    : "Distance stays fixed";
+
+  $("#dist-sub").textContent = sub.dist || "";
+  $("#pace-sub").textContent = sub.pace || "";
+}
+
+// Other-unit equivalents shown under the distance and pace.
+function subLines(report) {
+  const other = state.unit === "km" ? "mi" : "km";
+  const pick = (value, re) => value.match(re)?.[0] || "";
+  const pace = pick(field(report, "Pace"), new RegExp(`[\\d:]+ /${other}`));
+  const speed = pick(field(report, "Speed"), state.unit === "km" ? /[\d.]+ km\/h/ : /[\d.]+ mph/);
+  return {
+    dist: pick(field(report, "Distance"), new RegExp(`[\\d.]+ ${other}`)),
+    pace: [pace, speed].filter(Boolean).join(" · "),
+  };
+}
+
+function table(headers, rows) {
+  return el("div", { class: state.both ? "table-wrap both" : "table-wrap" },
+    el("table", {},
+      el("thead", {}, el("tr", {}, ...headers.map((h, i) => el("th", { scope: "col", class: i === 0 ? "first" : undefined }, h)))),
+      el("tbody", {}, ...rows)));
+}
+
+function renderSplits(t) {
+  const col = (name) => t.headers.indexOf(name);
+  const u = state.unit;
+  const o = OTHER[u];
+  const iPace = col(`Pace /${u}`);
+  const iAlt = col(`Pace /${o}`);
+  const iSplit = col("Split Time");
+  const iTotal = col("Total Time");
+  const showSplit = state.every !== "";
+  const headers = [
+    state.both ? `${u} (${o})` : u,
+    "Pace",
+    ...(showSplit ? ["Split"] : []),
+    "Time",
+  ];
+
+  const rows = t.rows.map((row) => {
+    const c = row.cells;
+    // Split rows are labelled "3" or "3 (half)"; marker rows "Half", "Fuel 2".
+    const m = c[0].match(/^\d+(?: \((.+)\))?$/);
+    // The engine calls the midpoint "Half", which reads oddly in a half
+    // marathon.
+    const name = (label) => label.replace(/^half$/i, (h) => (h === "Half" ? "Halfway" : "halfway"));
+    const dist = state.both ? `${c[1]} (${altDist(c[1])})` : c[1];
+    const first = m
+      ? [...withAlt(c[1], altDist(c[1])), m[1] ? el("small", {}, " " + m[1].split(", ").map(name).join(", ")) : ""]
+      : [name(c[0]), el("small", {}, " " + dist)];
+    const tone = row.trend < 0 ? "faster" : row.trend > 0 ? "slower" : undefined;
+    return el("tr", { class: row.highlight ? "mark" : undefined },
+      el("th", { scope: "row", class: "first" }, ...first),
+      el("td", { class: tone }, ...withAlt(c[iPace], c[iAlt])),
+      ...(showSplit ? [el("td", {}, c[iSplit])] : []),
+      el("td", {}, c[iTotal]));
+  });
+  return [table(headers, rows)];
+}
+
+function vdotHeader(report) {
+  const dist = field(report, "Distance").match(new RegExp(`[\\d.]+ ${state.unit}`))?.[0];
+  return [
+    el("div", { class: "vdot" },
+      el("span", { class: "vdot-num" }, field(report, "VDOT")),
+      el("span", {}, "VDOT")),
+    el("p", { class: "hint" },
+      `From ${dist} in ${field(report, "Time")}. Use a recent race you ran all-out, not a goal time.`),
+  ];
+}
+
+function renderEquiv(report) {
+  const t = report.table;
+  const col = (name) => t.headers.indexOf(name);
+  const rows = t.rows.map((row) =>
+    el("tr", { class: row.highlight ? "mark" : undefined },
+      el("th", { scope: "row", class: "first" }, row.cells[col("Race")]),
+      el("td", {}, row.cells[col("Time")]),
+      el("td", {}, ...withAlt(row.cells[col(`Pace /${state.unit}`)], row.cells[col(`Pace /${OTHER[state.unit]}`)]))));
+  return [...vdotHeader(report), table(["Race", "Time", state.both ? `/${state.unit} (/${OTHER[state.unit]})` : "Pace"], rows),
+    el("p", { class: "hint" }, "Predictions assume you've trained for each distance.")];
+}
+
+function renderZones(report) {
+  const t = report.table;
+  const col = (name) => t.headers.indexOf(name);
+  const rows = t.rows.map((row) =>
+    el("tr", {},
+      el("th", { scope: "row", class: "first" },
+        row.cells[col("Zone")], el("small", { class: "use" }, row.cells[col("Use")])),
+      el("td", { class: "stack" }, ...withAlt(row.cells[col(`Pace /${state.unit}`)], row.cells[col(`Pace /${OTHER[state.unit]}`)]))));
+  return [...vdotHeader(report), table(["Zone", state.both ? `/${state.unit} (/${OTHER[state.unit]})` : "Pace"], rows)];
+}
+
+function showMessage(text, isError = false) {
+  const msg = $("#message");
+  msg.textContent = text;
+  msg.classList.toggle("error", isError);
 }
 
 function update() {
-  const v = readForm();
-  updateVisibility(v);
-  saveForm();
-  if (!ready) return;
+  save();
+  if (!ready) return renderForm();
 
-  const args = toArgs(v);
-  if (typeof args === "string") return showMessage(args, false);
+  const panel = $("#panel");
+  const share = $("#share");
+  const args = baseArgs();
+  if (typeof args === "string") {
+    renderForm();
+    showMessage(args);
+    panel.replaceChildren();
+    share.hidden = true;
+    return;
+  }
 
-  const res = JSON.parse(globalThis.rabbit.calc(args));
-  if (res.error) return showMessage(friendlyError(res.error), true);
+  const summary = calc([...args, "-only", "-mph", "-kph"]);
+  if (summary.error) {
+    renderForm();
+    inputs[state.solve].value = "";
+    showMessage(friendly(summary.error), true);
+    panel.replaceChildren();
+    share.hidden = true;
+    return;
+  }
+  solveExactly();
+  save();
+  renderForm(subLines(summary.report));
+  showMessage("");
+
+  const res = calc([...args, ...panelArgs()]);
+  if (res.error) {
+    panel.replaceChildren(el("p", { class: "notice" }, friendly(res.error)));
+    share.hidden = true;
+    return;
+  }
   markdown = res.markdown;
-  copyButton.hidden = !navigator.clipboard;
-  renderReport(res.report, v.view);
+  share.hidden = false;
+  const render = { splits: () => renderSplits(res.report.table), equiv: () => renderEquiv(res.report), zones: () => renderZones(res.report) };
+  panel.replaceChildren(...render[state.tab]());
 }
 
 // ---- Wiring -------------------------------------------------------------
 
-form.addEventListener("input", update);
-form.addEventListener("submit", (e) => e.preventDefault());
+// Typing into a field: tapping it clears it (its old value stays as a
+// placeholder) so new digits replace it; leaving without typing puts it
+// back.
+for (const [k, input] of Object.entries(inputs)) {
+  let typed = false;
+  input.addEventListener("focus", () => {
+    typed = false;
+    input.placeholder = input.value;
+    input.value = "";
+  });
+  input.addEventListener("blur", () => {
+    input.placeholder = "";
+    if (!typed) input.value = displayValue(k);
+    else update(); // reformat
+  });
+  input.addEventListener("input", () => {
+    typed = true;
+    edited(k);
+    if (k === "dist") {
+      let v = input.value.replace(",", ".").replace(/[^\d.]/g, "");
+      const dot = v.indexOf(".");
+      if (dot >= 0) v = v.slice(0, dot + 1) + v.slice(dot + 1).replace(/\./g, "");
+      input.value = v;
+      state.dist = v;
+    } else {
+      const d = input.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, k === "time" ? 6 : 4);
+      state[k] = d ? secondsOf(d) : null;
+      input.value = fmtClock(d);
+    }
+    update();
+  });
+}
 
-// Keep clock boxes to digits, and hop from minutes to seconds once two
-// digits are in.
-form.addEventListener("input", (e) => {
+for (const [k, slider] of Object.entries(sliders)) {
+  slider.addEventListener("input", () => {
+    state[k] = -Number(slider.value);
+    edited(k);
+    update();
+  });
+}
+
+for (const chip of document.querySelectorAll(".chip")) {
+  chip.addEventListener("click", () => {
+    state.dist = chip.dataset.dist;
+    edited("dist");
+    update();
+  });
+}
+
+document.addEventListener("change", (e) => {
   const t = e.target;
-  if (!t.closest?.(".clock")) return;
-  const clean = t.value.replace(/\D/g, "");
-  if (clean !== t.value) t.value = clean;
-  if (clean.length === 2 && t.name === "timeM") form.timeS.focus();
-}, true);
-
-// Select a clock box's contents on focus so typing replaces it.
-form.addEventListener("focusin", (e) => {
-  if (e.target.closest?.(".clock, .num")) e.target.select();
+  if (t.name === "tab") state.tab = t.value;
+  else if (t.name === "unit" && t.value !== state.unit) {
+    // Switching units keeps the same run: convert what was typed.
+    const ratio = UNIT_METERS[t.value] / UNIT_METERS[state.unit];
+    if (state.pace) state.pace *= ratio;
+    if (state.dist && !PRESETS[state.dist]) state.dist = String(parseFloat(state.dist) / ratio);
+    state.unit = t.value;
+  } else if (["every", "skew", "fuel"].includes(t.id)) state[t.id] = t.value;
+  else return;
+  update();
 });
 
-copyButton.addEventListener("click", async () => {
+$("#dist-lock").addEventListener("click", () => {
+  state.solveDist = !state.solveDist;
+  state.solve = state.solveDist ? "dist" : "time";
+  update();
+});
+
+$("#both").addEventListener("click", () => {
+  state.both = !state.both;
+  update();
+});
+
+$("#share").addEventListener("click", async () => {
+  const button = $("#share");
   try {
+    if (navigator.share) {
+      await navigator.share({ title: "rabbit", text: markdown });
+      return;
+    }
     await navigator.clipboard.writeText(markdown);
-    copyButton.textContent = "Copied";
-  } catch {
-    copyButton.textContent = "Couldn't copy";
+    button.textContent = "Copied";
+  } catch (err) {
+    if (err.name === "AbortError") return; // closed the share sheet
+    button.textContent = "Couldn't share";
   }
-  setTimeout(() => (copyButton.textContent = "Copy as Markdown"), 1500);
+  setTimeout(() => (button.textContent = "Share"), 1500);
 });
 
 async function start() {
-  restoreForm();
-  update();
+  renderForm();
   try {
     const go = new Go();
     const resp = await fetch("rabbit.wasm");
@@ -219,7 +482,7 @@ async function start() {
     const { instance } = await WebAssembly.instantiate(await resp.arrayBuffer(), go.importObject);
     go.run(instance); // sets globalThis.rabbit, then waits for calls
     ready = true;
-    document.getElementById("version").textContent = "v" + globalThis.rabbit.version;
+    $("#version").textContent = "· v" + globalThis.rabbit.version;
     update();
   } catch (err) {
     showMessage("Couldn't load the calculator: " + err.message, true);

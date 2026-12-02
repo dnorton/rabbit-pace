@@ -3,7 +3,7 @@
 // cache in the background, so a new deploy shows up on the next launch.
 "use strict";
 
-const CACHE = "rabbit-v1";
+const CACHE = "rabbit-v2";
 const ASSETS = [
   "./",
   "index.html",
