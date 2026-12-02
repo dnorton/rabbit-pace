@@ -605,7 +605,7 @@ $("#both").addEventListener("click", () => {
 // ---- Pace band ------------------------------------------------------------
 
 const RACE_NAMES = { "5k": "5K", "10k": "10K", half: "Half marathon", marathon: "Marathon" };
-const BAND_ROWS = 40; // rows that fit on one strip at full size (about 23 cm)
+const BAND_ROWS = 36; // rows that fit on one strip at full size (about 21 cm)
 const BAND_STRIPS = 4; // strips side by side across one page
 
 // The band: the splits as they're shown, in as few strips as will hold
@@ -640,7 +640,8 @@ function bandStrips(report, unit) {
           el("tr", { class: r.kind || undefined },
             el("td", {}, r.marker ? `${r.marker} ${r.dist}` : r.dist + (r.tags ? ` · ${r.tags}` : "")),
             ...(skew ? [el("td", {}, r.pace)] : []),
-            el("td", {}, r.total)))))));
+            el("td", {}, r.total))))),
+      el("div", { class: "strip-tape" }, "Tape here")));
   // Row height doesn't shrink quite in step with the type, hence the 0.9.
   const scale = per > BAND_ROWS ? 0.9 * BAND_ROWS / per : 1;
   return el("div", { class: "strips", style: `--band-scale: ${scale}` }, ...strips);
