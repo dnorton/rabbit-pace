@@ -3,7 +3,7 @@
 // cache in the background, so a new deploy shows up on the next launch.
 "use strict";
 
-const CACHE = "rabbit-v2";
+const CACHE = "rabbit-v3";
 const ASSETS = [
   "./",
   "index.html",
@@ -12,6 +12,7 @@ const ASSETS = [
   "wasm_exec.js",
   "rabbit.wasm",
   "manifest.webmanifest",
+  "icons/mark.svg",
   "icons/icon-192.png",
   "icons/icon-512.png",
   "icons/apple-touch-icon.png",

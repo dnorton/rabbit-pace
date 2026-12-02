@@ -213,6 +213,7 @@ function renderForm(sub = {}) {
     slider.min = String(-Math.round(hi));
     slider.max = String(-Math.round(lo));
     if (state[k] > 0) slider.value = String(-Math.round(state[k]));
+    paintSlider(slider);
   }
   for (const chip of document.querySelectorAll(".chip")) {
     chip.setAttribute("aria-pressed", String(state.dist === chip.dataset.dist && state.solve !== "dist"));
@@ -244,6 +245,14 @@ function renderForm(sub = {}) {
 
   $("#dist-sub").textContent = sub.dist || "";
   $("#pace-sub").textContent = sub.pace || "";
+}
+
+// Fill the slider's track up to its thumb (the CSS reads --fill).
+function paintSlider(slider) {
+  const min = Number(slider.min);
+  const max = Number(slider.max);
+  const pct = max > min ? ((Number(slider.value) - min) / (max - min)) * 100 : 0;
+  slider.style.setProperty("--fill", `${Math.min(100, Math.max(0, pct))}%`);
 }
 
 // Fade the options row's edge while it's scrolled short of its end.

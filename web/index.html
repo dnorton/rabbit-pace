@@ -5,14 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>rabbit · pace calculator</title>
   <meta name="description" content="Running pace calculator: splits, negative splits, fuel stops, race equivalents and training paces.">
-  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f3ee" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0b0c" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="rabbit">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="icon" href="icons/mark.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
   <script src="wasm_exec.js" defer></script>
@@ -21,7 +22,15 @@
 <body>
   <main>
     <header class="top">
-      <h1>rabbit</h1>
+      <h1 class="brand">
+        <svg class="logo" viewBox="0 0 100 100" aria-hidden="true">
+          <g transform="translate(50 50) scale(0.8) translate(-53.5 -50)">
+            <rect x="30" y="44" width="16" height="42" rx="8"/>
+            <path d="M0 0C-10.5 -18 -10.5 -45 0 -52C10.5 -45 10.5 -18 0 0Z" transform="translate(40.5 55) rotate(46)"/>
+          </g>
+        </svg>
+        rabbit
+      </h1>
       <div class="segmented" role="radiogroup" aria-label="Units">
         <label><input type="radio" name="unit" value="km" checked><span>km</span></label>
         <label><input type="radio" name="unit" value="mi"><span>mi</span></label>

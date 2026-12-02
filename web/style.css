@@ -1,36 +1,54 @@
+/* rabbit: a precision instrument with an iPhone app's polish. Dark-first,
+   one amber signal colour, big rounded numerals. */
+
 :root {
   color-scheme: light dark;
-  --bg: #f2f2f7;
-  --card: #ffffff;
-  --text: #1c1c1e;
-  --muted: #6e6e73;
-  --line: #d8d8dd;
-  --fill: #e9e9ee;
-  --accent: #0a7c86;
-  --on-accent: #ffffff;
-  --faster: #1f8a3b;
-  --slower: #a86400;
-  --mark: #a3268f;
-  --mark-bg: #f6e9f4;
-  --radius: 14px;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+
+  /* Light: warm paper. */
+  --bg: #f6f3ee;
+  --card: #fffdfa;
+  --raised: #efe9df;      /* input wells, chips, tracks */
+  --raised-hi: #ffffff;   /* the chosen segment */
+  --line: #e6dfd3;
+  --text: #1c1a17;
+  --muted: #7a7369;
+  --accent: #a85f00;      /* amber dark enough for text on paper */
+  --accent-fill: #ffb224; /* amber for fills */
+  --accent-wash: rgba(255, 178, 36, 0.12);
+  --on-accent: #241600;
+  --faster: #1d8a4f;
+  --slower: #2f64c8;
+  --error: #c2364a;
+  --shadow: 0 1px 2px rgba(60, 40, 0, 0.05), 0 6px 20px rgba(60, 40, 0, 0.06);
+  --seg-shadow: 0 1px 3px rgba(60, 40, 0, 0.14);
+
+  --radius: 20px;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --num: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif;
+  font-family: var(--font);
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #000000;
-    --card: #1c1c1e;
-    --text: #f2f2f7;
-    --muted: #98989f;
-    --line: #38383a;
-    --fill: #2c2c2e;
-    --accent: #4fd1db;
-    --on-accent: #00262a;
-    --faster: #5fd37a;
-    --slower: #f0b44c;
-    --mark: #f08ae0;
-    --mark-bg: #3a1f36;
+    /* Dark: a watch face. */
+    --bg: #0b0b0c;
+    --card: #161618;
+    --raised: #232326;
+    --raised-hi: #34343a;
+    --line: #2a2a2e;
+    --text: #f5f5f7;
+    --muted: #8e8e95;
+    --accent: #ffb224;
+    --accent-fill: #ffb224;
+    --accent-wash: rgba(255, 178, 36, 0.1);
+    --on-accent: #241600;
+    --faster: #4cd38a;
+    --slower: #7fa8ff;
+    --error: #ff7a8a;
+    --shadow: 0 0 0 1px rgba(255, 255, 255, 0.04);
+    --seg-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
   }
 }
 
@@ -42,9 +60,10 @@ body {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   line-height: 1.35;
 }
-main { max-width: 560px; margin: 0 auto; padding: 8px 16px 32px; }
+main { max-width: 540px; margin: 0 auto; padding: 10px 16px 36px; }
 
 input, select, button { font: inherit; color: inherit; }
+button { cursor: pointer; }
 
 .visually-hidden {
   position: absolute;
@@ -55,77 +74,103 @@ input, select, button { font: inherit; color: inherit; }
   white-space: nowrap;
 }
 
-/* Header: title and the km/mi switch. */
+/* Small uppercase labels, used for fields, table headers and sections. */
+.field > label, thead th, .section-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ---- Header: the mark, the wordmark and the km/mi switch. ---- */
 .top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 4px 14px;
+  padding: 6px 2px 16px;
 }
-h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  font-family: var(--num);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.logo { width: 50px; height: 50px; margin: -10px -6px -10px -12px; fill: var(--accent-fill); }
 
-/* Segmented controls built from radio buttons. */
+/* ---- Segmented controls built from radio buttons. ---- */
 .segmented {
   display: inline-flex;
-  background: var(--fill);
-  border-radius: 9px;
+  background: var(--raised);
+  border-radius: 10px;
   padding: 2px;
 }
 .segmented label { position: relative; flex: 1; }
-.segmented input { position: absolute; inset: 0; opacity: 0; margin: 0; }
+.segmented input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
 .segmented span {
   display: block;
   padding: 6px 14px;
-  border-radius: 7px;
+  border-radius: 8px;
   font-size: 15px;
   font-weight: 500;
+  color: var(--muted);
   text-align: center;
   white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
 }
 .segmented input:checked + span {
-  background: var(--card);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+  background: var(--raised-hi);
+  box-shadow: var(--seg-shadow);
+  color: var(--text);
   font-weight: 600;
 }
 .segmented input:focus-visible + span { outline: 2px solid var(--accent); }
-.segmented.wide { display: flex; margin: 0 0 12px; }
+.segmented.wide { display: flex; margin: 22px 0 12px; }
 
-/* The calculator card. */
+/* ---- The calculator card. ---- */
 .card {
   background: var(--card);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
   overflow: hidden;
 }
-.card-hint { margin: 0; padding: 10px 16px 0; color: var(--muted); font-size: 13px; }
+.card-hint { margin: 0; padding: 14px 18px 0; color: var(--muted); font-size: 13px; }
 
 .field {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
   gap: 0 12px;
-  padding: 12px 16px;
+  padding: 14px 18px;
 }
-.field + .field { border-top: 0.5px solid var(--line); }
-.field > label { font-size: 17px; }
+.field + .field { border-top: 1px solid var(--line); }
+
 .value { display: flex; align-items: baseline; gap: 6px; }
 .value input {
-  width: 5.2em;
+  width: 5.1em;
   border: 0;
-  border-radius: 10px;
-  background: var(--fill);
-  padding: 4px 10px;
-  font-size: 28px;
+  border-radius: 12px;
+  background: var(--raised);
+  padding: 4px 12px;
+  font-family: var(--num);
+  font-size: 32px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   text-align: right;
   font-variant-numeric: tabular-nums;
+  transition: color 0.25s, box-shadow 0.15s;
 }
-.value input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
-.value input::placeholder { color: var(--muted); opacity: 0.5; }
-.suffix { width: 1.8em; color: var(--muted); font-size: 17px; }
+.value input:focus { outline: none; box-shadow: 0 0 0 2px var(--accent-fill); }
+.value input::placeholder { color: var(--muted); opacity: 0.45; }
+.suffix { width: 1.9em; color: var(--muted); font-size: 15px; font-weight: 500; }
 .sub {
   grid-column: 2;
-  margin: 2px 0 0;
-  padding-right: calc(1.8em + 6px);
+  margin: 4px 0 0;
+  padding-right: calc(1.9em + 6px);
   text-align: right;
   color: var(--muted);
   font-size: 13px;
@@ -134,18 +179,20 @@ h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
 }
 
 /* The value that just followed an edit. */
-.updated .value input { color: var(--accent); transition: color 0.2s; }
+.updated .value input { color: var(--accent); }
 
-.chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .chip {
   border: 0;
-  border-radius: 16px;
-  background: var(--fill);
+  border-radius: 999px;
+  background: var(--raised);
   padding: 6px 14px;
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background 0.15s, color 0.15s;
 }
-.chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.chip[aria-pressed="true"] { background: var(--accent-fill); color: var(--on-accent); }
+.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Distance lock: locked keeps the distance; unlocked lets it follow. */
 .lock {
@@ -154,56 +201,76 @@ h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-top: 10px;
+  margin-top: 12px;
   border: 0;
-  border-radius: 16px;
   background: none;
-  padding: 4px 0;
+  padding: 2px 0;
   color: var(--muted);
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 500;
 }
-.lock svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.lock svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 .lock[aria-pressed="true"] .icon-unlocked, .lock[aria-pressed="false"] .icon-locked { display: none; }
 .lock[aria-pressed="false"] { color: var(--accent); }
-.lock:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lock:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 
+/* Sliders: a thin track filled with amber up to the thumb (--fill is set
+   from app.js), and a round white thumb like iOS. */
 .slider {
   grid-column: 1 / -1;
+  -webkit-appearance: none;
+  appearance: none;
   width: 100%;
-  margin: 12px 0 2px;
-  accent-color: var(--accent);
+  height: 28px;
+  margin: 12px 0 0;
+  background: transparent;
+  cursor: pointer;
 }
+.slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--accent-fill) var(--fill, 50%), var(--raised) var(--fill, 50%));
+}
+.slider::-moz-range-track { height: 6px; border-radius: 3px; background: var(--raised); }
+.slider::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--accent-fill); }
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -10px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 3px 8px rgba(0, 0, 0, 0.18);
+}
+.slider::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 3px 8px rgba(0, 0, 0, 0.18);
+}
+.slider:focus-visible { outline: none; }
+.slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--accent-fill); }
 
-.hint, .notice {
-  margin: 8px 16px 16px;
-  color: var(--muted);
-  font-size: 13px;
-}
+/* ---- Messages. ---- */
+.hint, .notice { margin: 8px 18px 16px; color: var(--muted); font-size: 13px; }
 .hint:empty { display: none; }
-.hint.error { color: var(--slower); font-size: 15px; }
-#message { margin-top: 10px; }
+.hint.error { color: var(--error); font-size: 15px; }
+#message { margin-top: 12px; }
 .notice {
   background: var(--card);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
   margin: 0;
-  padding: 14px 16px;
+  padding: 16px 18px;
   font-size: 15px;
 }
 
-/* Split options: compact pickers. */
-/* Split options: compact pickers on one line. Each pill shows its
-   choice's short label; the native select sits invisibly on top, so the
-   pill is only as wide as that label and tapping it opens the picker. */
-.section-label {
-  flex: none;
-  align-self: center;
-  margin: 0 4px 0 2px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
+/* ---- Options: compact pickers on one line. Each pill shows its choice's
+   short label; the native select sits invisibly on top, so the pill is
+   only as wide as that label and tapping it opens the picker. ---- */
+.section-label { flex: none; align-self: center; margin: 0 2px; }
 .section-label svg {
   display: block;
   width: 20px;
@@ -234,12 +301,13 @@ h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
   flex: none;
   display: inline-flex;
   align-items: center;
-  border-radius: 16px;
+  border-radius: 999px;
   background: var(--card);
+  box-shadow: var(--shadow);
   padding: 7px 10px;
   font-size: 13px;
   font-weight: 500;
-  color: var(--accent);
+  color: var(--text);
   white-space: nowrap;
 }
 .pill select {
@@ -247,49 +315,87 @@ h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
   inset: 0;
   width: 100%;
   opacity: 0;
+  cursor: pointer;
   font-size: 16px; /* stops iOS zooming in when the picker opens */
-  color: var(--text); /* the opened list's text, not the pill's accent */
+  color: var(--text);
   background: var(--card);
 }
 .pill:focus-within { outline: 2px solid var(--accent); }
 .pill.toggle { border: 0; }
-.pill.toggle[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.pill.toggle[aria-pressed="true"] { background: var(--accent-fill); color: var(--on-accent); box-shadow: none; }
 
-/* Results. */
-.vdot { display: flex; align-items: baseline; gap: 8px; padding: 4px 4px 0; }
-.vdot-num { font-size: 34px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
-.vdot + .hint { margin: 2px 4px 12px; }
+/* ---- Results. ---- */
+.vdot { display: flex; align-items: baseline; gap: 8px; padding: 2px 4px 0; }
+.vdot-num {
+  font-family: var(--num);
+  font-size: 44px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.vdot span:last-child { font-size: 13px; font-weight: 600; letter-spacing: 0.06em; color: var(--muted); }
+.vdot + .hint { margin: 0 4px 14px; }
 
-.table-wrap { background: var(--card); border-radius: var(--radius); overflow-x: auto; }
+.table-wrap {
+  background: var(--card);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow-x: auto;
+}
 .table-wrap.both th, .table-wrap.both td { padding-left: 10px; padding-right: 10px; }
-.table-wrap.both th:first-child, .table-wrap.both td:first-child { padding-left: 16px; }
-.table-wrap.both th:last-child, .table-wrap.both td:last-child { padding-right: 16px; }
-table { border-collapse: collapse; width: 100%; font-size: 16px; font-variant-numeric: tabular-nums; }
-th, td { padding: 9px 16px; text-align: right; white-space: nowrap; }
+.table-wrap.both th:first-child, .table-wrap.both td:first-child { padding-left: 18px; }
+.table-wrap.both th:last-child, .table-wrap.both td:last-child { padding-right: 18px; }
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-family: var(--num);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+th, td { padding: 10px 16px; text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { padding-left: 18px; }
+th:last-child, td:last-child { padding-right: 18px; }
 thead th {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  border-bottom: 0.5px solid var(--line);
+  font-family: var(--font);
+  font-size: 11px;
+  vertical-align: bottom;
+  padding-top: 14px;
+  border-bottom: 1px solid var(--line);
 }
 .first { text-align: left; }
-thead th { vertical-align: bottom; }
 .th-unit { display: block; text-transform: none; font-weight: 500; letter-spacing: 0; }
-tbody th { font-weight: 500; }
-tbody th small, small.alt { color: var(--muted); font-weight: 400; }
+tbody th { font-weight: 600; }
+tbody th small, small.alt { color: var(--muted); font-weight: 500; }
 small.alt { font-size: 13px; }
 td.stack small.alt { display: block; }
-tbody th .use { display: block; white-space: normal; font-size: 13px; }
-tbody tr + tr > * { border-top: 0.5px solid var(--line); }
+tbody th .use {
+  display: block;
+  font-family: var(--font);
+  white-space: normal;
+  font-size: 13px;
+  font-weight: 400;
+}
+tbody tr + tr > * { border-top: 1px solid var(--line); }
 td.faster { color: var(--faster); }
 td.slower { color: var(--slower); }
-tr.mark > * { background: var(--mark-bg); font-weight: 600; }
-tr.mark > th { color: var(--mark); }
-tr.mark small { color: inherit; opacity: 0.8; }
+/* Marker rows (halfway, fuel, the race you ran): an amber wash and a bar
+   down the left edge, rather than another colour. */
+tr.mark > * { background: var(--accent-wash); }
+tr.mark > :first-child { color: var(--accent); box-shadow: inset 3px 0 0 var(--accent-fill); }
+tr.mark small { color: inherit; opacity: 0.75; }
 
-footer { margin-top: 16px; text-align: center; }
-.text-button { background: none; border: 0; color: var(--accent); font-size: 17px; padding: 10px 16px; }
-.fine { color: var(--muted); font-size: 12px; margin: 12px 8px 0; }
+/* ---- Footer. ---- */
+footer { margin-top: 18px; text-align: center; }
+.text-button {
+  border: 0;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  padding: 10px 22px;
+}
+.text-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fine { color: var(--muted); font-size: 11px; line-height: 1.5; margin: 18px 8px 0; }
 .fine a { color: inherit; }
