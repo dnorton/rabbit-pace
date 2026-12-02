@@ -221,10 +221,11 @@ button { cursor: pointer; }
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 28px;
-  margin: 12px 0 0;
+  height: 36px; /* a taller touch target than the track itself */
+  margin: 8px 0 -4px;
   background: transparent;
   cursor: pointer;
+  touch-action: pan-y; /* sideways drags move the slider; vertical ones scroll */
 }
 .slider::-webkit-slider-runnable-track {
   height: 6px;
@@ -325,6 +326,7 @@ button { cursor: pointer; }
 .pill.toggle[aria-pressed="true"] { background: var(--accent-fill); color: var(--on-accent); box-shadow: none; }
 
 /* ---- Results. ---- */
+.panel-title { margin: 4px 4px 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
 .vdot { display: flex; align-items: baseline; gap: 8px; padding: 2px 4px 0; }
 .vdot-num {
   font-family: var(--num);
@@ -384,6 +386,19 @@ td.slower { color: var(--slower); }
 tr.mark > * { background: var(--accent-wash); }
 tr.mark > :first-child { color: var(--accent); box-shadow: inset 3px 0 0 var(--accent-fill); }
 tr.mark small { color: inherit; opacity: 0.75; }
+/* Fuel stops: a neutral tint and a droplet, distinct from halfway. */
+tr.fuel > * { background: var(--raised); }
+tr.fuel > :first-child::before {
+  content: "";
+  display: inline-block;
+  width: 0.7em;
+  height: 0.9em;
+  margin-right: 6px;
+  vertical-align: -0.05em;
+  background: var(--muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 18'%3E%3Cpath d='M7 0C7 0 0 7.5 0 11.5a7 7 0 0 0 14 0C14 7.5 7 0 7 0Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 18'%3E%3Cpath d='M7 0C7 0 0 7.5 0 11.5a7 7 0 0 0 14 0C14 7.5 7 0 7 0Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
 
 /* ---- Footer. ---- */
 footer { margin-top: 18px; text-align: center; }

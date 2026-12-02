@@ -41,8 +41,8 @@ others: change the pace or the distance and the time follows; change the time
 and the pace follows. Tap the lock under the distance ("Distance stays
 fixed") to let the distance follow time and pace instead, e.g. to see how far
 you'll get in 30 minutes. Time and pace have sliders, or tap a value and type
-the digits: `4530` is 45:30. Below the form, pick splits, race times or
-training paces; **mi + km** adds the other unit to the tables.
+the digits: `4530` is 45:30. Below the form, pick splits, race
+predictions or training paces; **mi + km** adds the other unit to the tables.
 
 To install it on an iPhone, open that link in Safari, tap the Share button and
 choose **Add to Home Screen**. It then opens full-screen like an app and works
