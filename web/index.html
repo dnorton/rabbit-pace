@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>rabbit · pace calculator</title>
+  <meta name="description" content="Running pace calculator: splits, negative splits, fuel stops, race equivalents and training paces.">
+  <meta name="theme-color" content="#f6f3ee" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0b0c" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="rabbit">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/mark.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="wasm_exec.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="top">
+      <h1 class="brand">
+        <svg class="logo" viewBox="0 0 100 100" aria-hidden="true">
+          <g transform="translate(50 50) scale(0.8) translate(-53.5 -50)">
+            <rect x="30" y="44" width="16" height="42" rx="8"/>
+            <path d="M0 0C-10.5 -18 -10.5 -45 0 -52C10.5 -45 10.5 -18 0 0Z" transform="translate(40.5 55) rotate(46)"/>
+          </g>
+        </svg>
+        rabbit
+      </h1>
+      <div class="segmented" role="radiogroup" aria-label="Units">
+        <label><input type="radio" name="unit" value="km" checked><span>km</span></label>
+        <label><input type="radio" name="unit" value="mi"><span>mi</span></label>
+      </div>
+    </header>
+
+    <section class="card" aria-label="Calculator">
+      <p class="card-hint">Change any value and the others follow.</p>
+      <div class="field" data-field="dist">
+        <label for="dist">Distance</label>
+        <div class="value">
+          <input id="dist" inputmode="decimal" autocomplete="off" enterkeyhint="done">
+          <span class="suffix unit-name">km</span>
+        </div>
+        <p class="sub" id="dist-sub"></p>
+        <div class="chips" role="group" aria-label="Race distances">
+          <button type="button" class="chip" data-dist="5k">5K</button>
+          <button type="button" class="chip" data-dist="10k">10K</button>
+          <button type="button" class="chip" data-dist="half">Half</button>
+          <button type="button" class="chip" data-dist="marathon">Marathon</button>
+        </div>
+        <button type="button" class="lock" id="dist-lock" aria-pressed="true">
+          <svg class="icon-locked" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+          <svg class="icon-unlocked" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-1.9"/></svg>
+          <span class="lock-text">Distance stays fixed</span>
+        </button>
+      </div>
+      <div class="field" data-field="time">
+        <label for="time">Time</label>
+        <div class="value">
+          <input id="time" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done">
+          <span class="suffix"></span>
+        </div>
+        <input type="range" class="slider" id="time-slider" aria-label="Time" min="0" max="1" step="1">
+      </div>
+      <div class="field" data-field="pace">
+        <label for="pace">Pace</label>
+        <div class="value">
+          <input id="pace" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done">
+          <span class="suffix">/<span class="unit-name">km</span></span>
+        </div>
+        <p class="sub" id="pace-sub"></p>
+        <input type="range" class="slider" id="pace-slider" aria-label="Pace" min="0" max="1" step="1">
+      </div>
+    </section>
+    <p class="hint" id="message"></p>
+
+    <div class="segmented wide" role="radiogroup" aria-label="Show">
+      <label><input type="radio" name="tab" value="splits" checked><span>Splits</span></label>
+      <label><input type="radio" name="tab" value="equiv"><span>Race times</span></label>
+      <label><input type="radio" name="tab" value="zones"><span>Training</span></label>
+    </div>
+
+    <div class="pills" id="pills" role="group" aria-labelledby="pills-label">
+      <span class="section-label" id="pills-label" title="Options">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+        <span class="visually-hidden">Options</span>
+      </span>
+      <label class="pill split-only"><span class="visually-hidden">Split length</span><span class="pill-text" aria-hidden="true"></span>
+        <select id="every">
+          <option value="">Every km</option>
+          <option value="400m">Every 400 m</option>
+          <option value="1k">Every km</option>
+          <option value="1mi">Every mile</option>
+          <option value="5k">Every 5 km</option>
+          <option value="none" data-short="No splits">None</option>
+        </select>
+      </label>
+      <label class="pill split-only"><span class="visually-hidden">Pacing</span><span class="pill-text" aria-hidden="true"></span>
+        <select id="skew">
+          <option value="0">Even pace</option>
+          <option value="1" data-short="Negative 1%">Negative split 1%</option>
+          <option value="2" data-short="Negative 2%">Negative split 2%</option>
+          <option value="3" data-short="Negative 3%">Negative split 3%</option>
+          <option value="5" data-short="Negative 5%">Negative split 5%</option>
+          <option value="-1" data-short="Positive 1%">Positive split 1%</option>
+          <option value="-2" data-short="Positive 2%">Positive split 2%</option>
+          <option value="-3" data-short="Positive 3%">Positive split 3%</option>
+        </select>
+      </label>
+      <label class="pill split-only"><span class="visually-hidden">Fuel</span><span class="pill-text" aria-hidden="true"></span>
+        <select id="fuel">
+          <option value="">No fuel</option>
+          <option value="20min" data-short="Fuel 20 min">Fuel every 20 min</option>
+          <option value="30min" data-short="Fuel 30 min">Fuel every 30 min</option>
+          <option value="40min" data-short="Fuel 40 min">Fuel every 40 min</option>
+          <option value="45min" data-short="Fuel 45 min">Fuel every 45 min</option>
+          <option value="1h" data-short="Fuel hourly">Fuel every hour</option>
+        </select>
+      </label>
+      <button type="button" class="pill toggle" id="both" aria-pressed="false" aria-label="Show both units in the table">km + mi</button>
+    </div>
+
+    <section id="panel" aria-label="Results"></section>
+
+    <footer>
+      <button type="button" id="share" class="text-button" hidden>Share</button>
+      <p class="fine">
+        VDOT is a trademark of The Run SMART Project, LLC. rabbit is not affiliated with or endorsed by them;
+        it implements the published Daniels/Gilbert equations.
+        <a href="https://github.com/dnorton/rabbit-pace">rabbit on GitHub</a> <span id="version"></span>
+      </p>
+    </footer>
+  </main>
+</body>
+</html>

@@ -3,3 +3,7 @@
 
 # GoReleaser output
 /dist/
+
+# Web app build output (scripts/build-web.sh)
+/web/rabbit.wasm
+/web/wasm_exec.js

@@ -12,26 +12,27 @@ import (
 // Report is what a command prints: a few summary lines and an optional
 // table. It can be rendered for the terminal or as Markdown.
 type Report struct {
-	Summary []Field
-	Table   *Table
+	Summary []Field `json:"summary"`
+	Table   *Table  `json:"table,omitempty"`
 }
 
 // Field is one "Label: value" summary line. Calculated marks the value
 // rabbit worked out (rather than one the user gave), which is highlighted.
 type Field struct {
-	Label, Value string
-	Calculated   bool
+	Label      string `json:"label"`
+	Value      string `json:"value"`
+	Calculated bool   `json:"calculated,omitempty"`
 }
 
 // Table is a table of right-aligned values.
 type Table struct {
-	Headers []string
-	Rows    []Row
+	Headers []string `json:"headers"`
+	Rows    []Row    `json:"rows"`
 	// TrendCols are the columns coloured by each row's Trend (the pace
 	// and speed columns).
-	TrendCols []int
+	TrendCols []int `json:"trendCols,omitempty"`
 	// LeftCols are text columns, aligned left rather than right.
-	LeftCols []int
+	LeftCols []int `json:"leftCols,omitempty"`
 }
 
 // isLeft reports whether column col is left-aligned.
@@ -46,9 +47,9 @@ func (t *Table) isLeft(col int) bool {
 
 // Row is one table row.
 type Row struct {
-	Cells     []string
-	Highlight bool // a row to pick out, such as halfway or the race you ran
-	Trend     int  // -1 faster than target, +1 slower, 0 on target
+	Cells     []string `json:"cells"`
+	Highlight bool     `json:"highlight,omitempty"` // a row to pick out, such as halfway or the race you ran
+	Trend     int      `json:"trend,omitempty"`     // -1 faster than target, +1 slower, 0 on target
 }
 
 // Colours use the terminal's 16 basic ANSI colours, so they follow the
