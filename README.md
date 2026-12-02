@@ -32,7 +32,7 @@ turned off automatically when output is piped or `NO_COLOR` is set.
 
 ## Web app (iPhone and Android)
 
-rabbit also runs in the browser at **https://dnorton.github.io/rabbit-pace/**,
+rabbit also runs in the browser at **https://code.dnorton.org/rabbit-pace/**,
 with the same calculations as the CLI: splits, negative splits, fuel stops,
 race equivalents and training zones.
 
@@ -44,9 +44,15 @@ you'll get in 30 minutes. Time and pace have sliders, or tap a value and type
 the digits: `4530` is 45:30. Below the form, pick splits, race times or
 training paces; **mi + km** adds the other unit to the tables.
 
-To install it on an iPhone, open that link in Safari, tap the Share button and
-choose **Add to Home Screen**. It then opens full-screen like an app and works
-offline, so it's there at the start line even with no signal.
+To install it on an iPhone:
+
+1. Open the link in Safari (check the address starts with `https://`).
+2. Tap the Share button: the square with an arrow pointing up.
+3. Scroll down the share sheet and tap **Add to Home Screen**, then **Add**.
+
+It then opens full-screen like an app and works offline, so it's there at the
+start line even with no signal. On Android, open the link in Chrome and choose
+**Install app** (or **Add to Home screen**) from the ⋮ menu.
 
 ## Install
 
