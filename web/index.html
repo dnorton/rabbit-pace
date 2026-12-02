@@ -75,7 +75,11 @@
       <label><input type="radio" name="tab" value="zones"><span>Training</span></label>
     </div>
 
-    <div class="pills" id="pills">
+    <div class="pills" id="pills" role="group" aria-labelledby="pills-label">
+      <span class="section-label" id="pills-label" title="Options">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+        <span class="visually-hidden">Options</span>
+      </span>
       <label class="pill split-only"><span class="visually-hidden">Split length</span><span class="pill-text" aria-hidden="true"></span>
         <select id="every">
           <option value="">Every km</option>
@@ -83,6 +87,7 @@
           <option value="1k">Every km</option>
           <option value="1mi">Every mile</option>
           <option value="5k">Every 5 km</option>
+          <option value="none" data-short="No splits">None</option>
         </select>
       </label>
       <label class="pill split-only"><span class="visually-hidden">Pacing</span><span class="pill-text" aria-hidden="true"></span>

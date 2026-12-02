@@ -194,6 +194,25 @@ h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
 /* Split options: compact pickers on one line. Each pill shows its
    choice's short label; the native select sits invisibly on top, so the
    pill is only as wide as that label and tapping it opens the picker. */
+.section-label {
+  flex: none;
+  align-self: center;
+  margin: 0 4px 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.section-label svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
 .pills {
   display: flex;
   gap: 6px;
@@ -203,6 +222,13 @@ h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
   scrollbar-width: none;
 }
 .pills::-webkit-scrollbar { display: none; }
+/* When the row is wider than the screen it scrolls; fade the edge so the
+   cut-off pill reads as "more this way". */
+.pills.overflowing {
+  -webkit-mask-image: linear-gradient(to right, #000 85%, transparent);
+  mask-image: linear-gradient(to right, #000 85%, transparent);
+}
+.pills.overflowing.at-end { -webkit-mask-image: none; mask-image: none; }
 .pill {
   position: relative;
   flex: none;
@@ -222,6 +248,8 @@ h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
   width: 100%;
   opacity: 0;
   font-size: 16px; /* stops iOS zooming in when the picker opens */
+  color: var(--text); /* the opened list's text, not the pill's accent */
+  background: var(--card);
 }
 .pill:focus-within { outline: 2px solid var(--accent); }
 .pill.toggle { border: 0; }
@@ -247,6 +275,8 @@ thead th {
   border-bottom: 0.5px solid var(--line);
 }
 .first { text-align: left; }
+thead th { vertical-align: bottom; }
+.th-unit { display: block; text-transform: none; font-weight: 500; letter-spacing: 0; }
 tbody th { font-weight: 500; }
 tbody th small, small.alt { color: var(--muted); font-weight: 400; }
 small.alt { font-size: 13px; }

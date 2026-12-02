@@ -134,7 +134,7 @@ function panelArgs() {
   if (state.tab === "equiv") return ["-equiv"];
   if (state.tab === "zones") return ["-zones"];
   const args = ["-halfway"];
-  if (state.every) args.push("-every", state.every);
+  if (state.every && state.every !== "none") args.push("-every", state.every);
   const skew = Number(state.skew);
   if (skew > 0) args.push("-neg", String(skew));
   if (skew < 0) args.push("-pos", String(-skew));
@@ -240,9 +240,20 @@ function renderForm(sub = {}) {
     ? "Distance follows time and pace"
     : "Distance stays fixed";
 
+  markOverflow();
+
   $("#dist-sub").textContent = sub.dist || "";
   $("#pace-sub").textContent = sub.pace || "";
 }
+
+// Fade the options row's edge while it's scrolled short of its end.
+function markOverflow() {
+  const row = $("#pills");
+  row.classList.toggle("overflowing", row.scrollWidth > row.clientWidth + 1);
+  row.classList.toggle("at-end", row.scrollLeft + row.clientWidth >= row.scrollWidth - 1);
+}
+$("#pills").addEventListener("scroll", markOverflow, { passive: true });
+addEventListener("resize", markOverflow);
 
 // Other-unit equivalents shown under the distance and pace.
 function subLines(report) {
@@ -256,10 +267,16 @@ function subLines(report) {
   };
 }
 
+// The pace column's header: "Pace" with its units on a second line.
+function paceHeader() {
+  const u = `min/${state.unit}`;
+  return [el("span", {}, "Pace"), el("span", { class: "th-unit" }, state.both ? `${u} (min/${OTHER[state.unit]})` : u)];
+}
+
 function table(headers, rows) {
   return el("div", { class: state.both ? "table-wrap both" : "table-wrap" },
     el("table", {},
-      el("thead", {}, el("tr", {}, ...headers.map((h, i) => el("th", { scope: "col", class: i === 0 ? "first" : undefined }, h)))),
+      el("thead", {}, el("tr", {}, ...headers.map((h, i) => el("th", { scope: "col", class: i === 0 ? "first" : undefined }, ...[h].flat())))),
       el("tbody", {}, ...rows)));
 }
 
@@ -271,21 +288,41 @@ function renderSplits(t) {
   const iAlt = col(`Pace /${o}`);
   const iSplit = col("Split Time");
   const iTotal = col("Total Time");
-  const showSplit = state.every !== "";
+  const none = state.every === "none";
+  const showSplit = state.every !== "" && !none;
   const headers = [
     state.both ? `${u} (${o})` : u,
-    "Pace",
+    paceHeader(),
     ...(showSplit ? ["Split"] : []),
     "Time",
   ];
 
-  const rows = t.rows.map((row) => {
+  // The engine calls the midpoint "Half", which reads oddly in a half
+  // marathon.
+  const name = (label) => label.replace(/^half$/i, (h) => (h === "Half" ? "Halfway" : "halfway"));
+  const cap = (x) => x.replace(/^./, (ch) => ch.toUpperCase());
+
+  // Split rows are labelled "3" or "3 (half)"; marker rows "Half", "Fuel 2".
+  // With no splits, keep only the markers and the finish, naming a split
+  // row by its markers ("3 (fuel 2)" becomes "Fuel 2").
+  const split = (row) => row.cells[0].match(/^\d+(?: \((.+)\))?$/);
+  let rows = t.rows;
+  if (none) {
+    rows = rows
+      .filter((row, i) => !split(row) || split(row)[1] || i === rows.length - 1)
+      .map((row, i, kept) => {
+        // Every row is a marker now, so highlighting them would pick out
+        // nothing.
+        const m = split(row);
+        if (!m) return { ...row, highlight: false };
+        const label = i === kept.length - 1 ? "Finish" : cap(m[1].split(", ").map(name).join(", "));
+        return { ...row, cells: [label, ...row.cells.slice(1)], highlight: false };
+      });
+  }
+
+  rows = rows.map((row) => {
     const c = row.cells;
-    // Split rows are labelled "3" or "3 (half)"; marker rows "Half", "Fuel 2".
-    const m = c[0].match(/^\d+(?: \((.+)\))?$/);
-    // The engine calls the midpoint "Half", which reads oddly in a half
-    // marathon.
-    const name = (label) => label.replace(/^half$/i, (h) => (h === "Half" ? "Halfway" : "halfway"));
+    const m = split(row);
     const dist = state.both ? `${c[1]} (${altDist(c[1])})` : c[1];
     const first = m
       ? [...withAlt(c[1], altDist(c[1])), m[1] ? el("small", {}, " " + m[1].split(", ").map(name).join(", ")) : ""]
@@ -319,7 +356,7 @@ function renderEquiv(report) {
       el("th", { scope: "row", class: "first" }, row.cells[col("Race")]),
       el("td", {}, row.cells[col("Time")]),
       el("td", {}, ...withAlt(row.cells[col(`Pace /${state.unit}`)], row.cells[col(`Pace /${OTHER[state.unit]}`)]))));
-  return [...vdotHeader(report), table(["Race", "Time", state.both ? `/${state.unit} (/${OTHER[state.unit]})` : "Pace"], rows),
+  return [...vdotHeader(report), table(["Race", "Time", paceHeader()], rows),
     el("p", { class: "hint" }, "Predictions assume you've trained for each distance.")];
 }
 
@@ -331,7 +368,7 @@ function renderZones(report) {
       el("th", { scope: "row", class: "first" },
         row.cells[col("Zone")], el("small", { class: "use" }, row.cells[col("Use")])),
       el("td", { class: "stack" }, ...withAlt(row.cells[col(`Pace /${state.unit}`)], row.cells[col(`Pace /${OTHER[state.unit]}`)]))));
-  return [...vdotHeader(report), table(["Zone", state.both ? `/${state.unit} (/${OTHER[state.unit]})` : "Pace"], rows)];
+  return [...vdotHeader(report), table(["Zone", paceHeader()], rows)];
 }
 
 function showMessage(text, isError = false) {
