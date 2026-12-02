@@ -40,6 +40,7 @@ const state = load();
 
 let ready = false;
 let markdown = "";
+let splitsReport = null; // the splits shown, for printing a pace band
 
 // ---- Small helpers --------------------------------------------------------
 
@@ -289,16 +290,63 @@ function table(headers, rows) {
       el("tbody", {}, ...rows)));
 }
 
-function renderSplits(t) {
+// The engine calls the midpoint "Half", which reads oddly in a half
+// marathon.
+const markerName = (label) => label.replace(/^half$/i, (h) => (h === "Half" ? "Halfway" : "halfway"));
+const capitalize = (x) => x.replace(/^./, (ch) => ch.toUpperCase());
+
+// splitRows turns the engine's splits table (in `unit`) into plain rows
+// for the screen and the pace band:
+//   { marker, dist, tags, pace, alt, split, total, trend, kind }
+// marker is a row's name ("Halfway", "Fuel 2", "Finish") or "" for a plain
+// split; tags names the markers on a split ("halfway, fuel 2"); kind is
+// "half", "fuel" or "".
+function splitRows(t, unit) {
   const col = (name) => t.headers.indexOf(name);
-  const u = state.unit;
-  const o = OTHER[u];
-  const iPace = col(`Pace /${u}`);
-  const iAlt = col(`Pace /${o}`);
+  const iPace = col(`Pace /${unit}`);
+  const iAlt = col(`Pace /${OTHER[unit]}`);
   const iSplit = col("Split Time");
   const iTotal = col("Total Time");
-  const none = state.every === "none";
-  const showSplit = state.every !== "" && !none;
+
+  // Split rows are labelled "3" or "3 (half)"; marker rows "Half", "Fuel 2".
+  // With no splits, keep only the markers and the finish, naming a split
+  // row by its markers ("3 (fuel 2)" becomes "Fuel 2").
+  const split = (cells) => cells[0].match(/^\d+(?: \((.+)\))?$/);
+  let rows = t.rows;
+  if (state.every === "none") {
+    rows = rows
+      .filter((row, i) => !split(row.cells) || split(row.cells)[1] || i === rows.length - 1)
+      .map((row, i, kept) => {
+        const m = split(row.cells);
+        if (!m) return row;
+        const label = i === kept.length - 1 ? "Finish" : capitalize(m[1].split(", ").map(markerName).join(", "));
+        return { ...row, cells: [label, ...row.cells.slice(1)] };
+      });
+  }
+
+  return rows.map((row) => {
+    const c = row.cells;
+    const m = split(c);
+    const tags = m ? (m[1] || "").split(", ").filter(Boolean).map(markerName).join(", ") : "";
+    const names = m ? tags : c[0];
+    return {
+      marker: m ? "" : markerName(c[0]),
+      dist: c[1],
+      tags,
+      pace: c[iPace],
+      alt: c[iAlt],
+      split: iSplit >= 0 ? c[iSplit] : "",
+      total: c[iTotal],
+      trend: row.trend || 0,
+      kind: /half/i.test(names) ? "half" : /fuel/i.test(names) ? "fuel" : "",
+    };
+  });
+}
+
+function renderSplits(t) {
+  const u = state.unit;
+  const o = OTHER[u];
+  const showSplit = state.every !== "" && state.every !== "none";
   const headers = [
     state.both ? `${u} (${o})` : u,
     paceHeader(),
@@ -306,49 +354,29 @@ function renderSplits(t) {
     "Time",
   ];
 
-  // The engine calls the midpoint "Half", which reads oddly in a half
-  // marathon.
-  const name = (label) => label.replace(/^half$/i, (h) => (h === "Half" ? "Halfway" : "halfway"));
-  const cap = (x) => x.replace(/^./, (ch) => ch.toUpperCase());
-
-  // Split rows are labelled "3" or "3 (half)"; marker rows "Half", "Fuel 2".
-  // With no splits, keep only the markers and the finish, naming a split
-  // row by its markers ("3 (fuel 2)" becomes "Fuel 2").
-  const split = (row) => row.cells[0].match(/^\d+(?: \((.+)\))?$/);
-  let rows = t.rows;
-  if (none) {
-    rows = rows
-      .filter((row, i) => !split(row) || split(row)[1] || i === rows.length - 1)
-      .map((row, i, kept) => {
-        // Every row is a marker now, so highlighting them would pick out
-        // nothing.
-        const m = split(row);
-        if (!m) return { ...row, highlight: false };
-        const label = i === kept.length - 1 ? "Finish" : cap(m[1].split(", ").map(name).join(", "));
-        return { ...row, cells: [label, ...row.cells.slice(1)], highlight: false };
-      });
-  }
-
-  rows = rows.map((row) => {
-    const c = row.cells;
-    const m = split(row);
-    const dist = state.both ? `${c[1]} (${altDist(c[1])})` : c[1];
-    const first = m
-      ? [...withAlt(c[1], altDist(c[1])), m[1] ? el("small", {}, " " + m[1].split(", ").map(name).join(", ")) : ""]
-      : [name(c[0]), el("small", {}, " " + dist)];
-    const tone = row.trend < 0 ? "faster" : row.trend > 0 ? "slower" : undefined;
-    return el("tr", { class: row.highlight ? "mark" : undefined },
+  const rows = splitRows(t, u).map((r) => {
+    const dist = state.both ? `${r.dist} (${altDist(r.dist)})` : r.dist;
+    const first = r.marker
+      ? [r.marker, el("small", {}, " " + dist)]
+      : [...withAlt(r.dist, altDist(r.dist)), r.tags ? el("small", {}, " " + r.tags) : ""];
+    const tone = r.trend < 0 ? "faster" : r.trend > 0 ? "slower" : undefined;
+    // Halfway gets the amber highlight; fuel stops a quieter style of
+    // their own, so the two don't look alike.
+    return el("tr", { class: { half: "mark", fuel: "fuel" }[r.kind] },
       el("th", { scope: "row", class: "first" }, ...first),
-      el("td", { class: tone }, ...withAlt(c[iPace], c[iAlt])),
-      ...(showSplit ? [el("td", {}, c[iSplit])] : []),
-      el("td", {}, c[iTotal]));
+      el("td", { class: tone }, ...withAlt(r.pace, r.alt)),
+      ...(showSplit ? [el("td", {}, r.split)] : []),
+      el("td", {}, r.total));
   });
   return [table(headers, rows)];
 }
 
-function vdotHeader(report) {
+// The top of the Predictions and Training panels: a title, then the
+// VDOT the race works out to.
+function vdotHeader(report, title) {
   const dist = field(report, "Distance").match(new RegExp(`[\\d.]+ ${state.unit}`))?.[0];
   return [
+    el("h2", { class: "panel-title" }, title),
     el("div", { class: "vdot" },
       el("span", { class: "vdot-num" }, field(report, "VDOT")),
       el("span", {}, "VDOT")),
@@ -365,7 +393,7 @@ function renderEquiv(report) {
       el("th", { scope: "row", class: "first" }, row.cells[col("Race")]),
       el("td", {}, row.cells[col("Time")]),
       el("td", {}, ...withAlt(row.cells[col(`Pace /${state.unit}`)], row.cells[col(`Pace /${OTHER[state.unit]}`)]))));
-  return [...vdotHeader(report), table(["Race", "Time", paceHeader()], rows),
+  return [...vdotHeader(report, "Race predictions"), table(["Race", "Time", paceHeader()], rows),
     el("p", { class: "hint" }, "Predictions assume you've trained for each distance.")];
 }
 
@@ -377,7 +405,7 @@ function renderZones(report) {
       el("th", { scope: "row", class: "first" },
         row.cells[col("Zone")], el("small", { class: "use" }, row.cells[col("Use")])),
       el("td", { class: "stack" }, ...withAlt(row.cells[col(`Pace /${state.unit}`)], row.cells[col(`Pace /${OTHER[state.unit]}`)]))));
-  return [...vdotHeader(report), table(["Zone", paceHeader()], rows)];
+  return [...vdotHeader(report, "Training paces"), table(["Zone", paceHeader()], rows)];
 }
 
 function showMessage(text, isError = false) {
@@ -398,6 +426,7 @@ function update() {
     showMessage(args);
     panel.replaceChildren();
     share.hidden = true;
+    $("#print-band").hidden = true;
     return;
   }
 
@@ -408,6 +437,7 @@ function update() {
     showMessage(friendly(summary.error), true);
     panel.replaceChildren();
     share.hidden = true;
+    $("#print-band").hidden = true;
     return;
   }
   solveExactly();
@@ -419,10 +449,13 @@ function update() {
   if (res.error) {
     panel.replaceChildren(el("p", { class: "notice" }, friendly(res.error)));
     share.hidden = true;
+    $("#print-band").hidden = true;
     return;
   }
   markdown = res.markdown;
   share.hidden = false;
+  splitsReport = state.tab === "splits" ? res.report : null;
+  $("#print-band").hidden = !splitsReport;
   const render = { splits: () => renderSplits(res.report.table), equiv: () => renderEquiv(res.report), zones: () => renderZones(res.report) };
   panel.replaceChildren(...render[state.tab]());
 }
@@ -462,12 +495,78 @@ for (const [k, input] of Object.entries(inputs)) {
   });
 }
 
+// Sliders snap to round values. A finger can't pick out single seconds
+// (a marathon's time slider covers ~40 s per pixel on a phone), so each
+// slider steps by the smallest round amount a pixel can reach, and bigger
+// milestones (whole 5 minutes, half minutes of pace) pull the thumb in
+// when it's near them.
+const ROUND = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
+const roundAtLeast = (x) => ROUND.find((v) => v >= x) ?? 3600;
+const MIN_STEP = { time: 5, pace: 5 };
+
+function snap(k, secs, slider) {
+  const [lo, hi] = sliderRange(k);
+  const perPx = (hi - lo) / Math.max(slider.clientWidth, 100);
+  const step = roundAtLeast(Math.max(perPx, MIN_STEP[k]));
+  const milestone = roundAtLeast(step * 5);
+  const near = Math.round(secs / milestone) * milestone;
+  // The milestone's pull: three quarters of a step plus half a pixel
+  // either side, so its neighbours stay reachable.
+  if (Math.abs(secs - near) <= 0.75 * step + 0.5 * perPx) return near;
+  return Math.round(secs / step) * step;
+}
+
+function setFromSlider(k, secs, slider) {
+  const snapped = snap(k, secs, slider);
+  if (snapped === state[k] && state.solve !== k) return; // nothing moved
+  state[k] = snapped;
+  edited(k);
+  update();
+}
+
 for (const [k, slider] of Object.entries(sliders)) {
-  slider.addEventListener("input", () => {
-    state[k] = -Number(slider.value);
-    edited(k);
-    update();
+  // Keyboard and the browser's own dragging.
+  slider.addEventListener("input", () => setFromSlider(k, -Number(slider.value), slider));
+
+  // Touch or click anywhere on the track, not just the thumb, and drag
+  // from there. iOS Safari otherwise only moves a slider dragged by its
+  // thumb.
+  const fromPointer = (e) => {
+    const r = slider.getBoundingClientRect();
+    const thumb = 13; // half the thumb: its centre can't reach the very ends
+    const frac = Math.min(1, Math.max(0, (e.clientX - r.left - thumb) / (r.width - 2 * thumb)));
+    const min = Number(slider.min);
+    const max = Number(slider.max);
+    setFromSlider(k, -(min + frac * (max - min)), slider);
+  };
+  // A mouse takes over at once. A finger waits to see which way it goes:
+  // sideways drags the slider, a tap jumps to that spot, and a vertical
+  // swipe is left to scroll the page (the browser cancels the pointer).
+  let pending = null;
+  slider.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    slider.setPointerCapture(e.pointerId);
+    if (e.pointerType === "mouse") {
+      slider.focus({ preventScroll: true });
+      fromPointer(e);
+    } else {
+      pending = { x: e.clientX, y: e.clientY };
+    }
   });
+  slider.addEventListener("pointermove", (e) => {
+    if (!slider.hasPointerCapture(e.pointerId)) return;
+    if (pending) {
+      if (Math.abs(e.clientX - pending.x) < 4) return;
+      pending = null;
+    }
+    fromPointer(e);
+  });
+  slider.addEventListener("pointerup", (e) => {
+    if (pending) fromPointer(e); // a tap
+    pending = null;
+  });
+  slider.addEventListener("pointercancel", () => (pending = null));
 }
 
 for (const chip of document.querySelectorAll(".chip")) {
@@ -501,6 +600,59 @@ $("#dist-lock").addEventListener("click", () => {
 $("#both").addEventListener("click", () => {
   state.both = !state.both;
   update();
+});
+
+// ---- Pace band ------------------------------------------------------------
+
+const RACE_NAMES = { "5k": "5K", "10k": "10K", half: "Half marathon", marathon: "Marathon" };
+const BAND_ROWS = 36; // rows that fit on one strip at full size (about 21 cm)
+const BAND_STRIPS = 4; // strips side by side across one page
+
+// The band: the splits as they're shown, in as few strips as will hold
+// them, side by side on one page. Each strip repeats the header. Past
+// BAND_STRIPS full strips the type shrinks to keep it on the page.
+function bandStrips(report, unit) {
+  const rows = splitRows(report.table, unit);
+  const skew = Number(state.skew);
+  const ratio = UNIT_METERS[unit] / UNIT_METERS[state.unit];
+  const meters = distInUnit() * UNIT_METERS[state.unit];
+  const race = RACE_NAMES[state.dist] || `${round2(meters / UNIT_METERS[unit])} ${unit}`;
+  const avg = fmtClock(digitsFor(state.pace * ratio));
+  const pacing = skew ? $("#skew").selectedOptions[0].textContent : "Even pace";
+
+  const count = Math.min(BAND_STRIPS, Math.ceil(rows.length / BAND_ROWS));
+  const per = Math.ceil(rows.length / count);
+  const chunks = [];
+  for (let i = 0; i < rows.length; i += per) chunks.push(rows.slice(i, i + per));
+  const strips = chunks.map((chunk, n) =>
+    el("section", { class: "strip" },
+      el("header", {},
+        el("div", { class: "strip-brand" }, $(".logo").cloneNode(true), "rabbit"),
+        el("div", { class: "strip-race" }, race),
+        el("div", { class: "strip-goal" }, fmtClock(digitsFor(state.time))),
+        el("div", { class: "strip-meta" }, `${avg} /${unit} avg`),
+        el("div", { class: "strip-meta" }, pacing),
+        chunks.length > 1 ? el("div", { class: "strip-meta" }, `Part ${n + 1} of ${chunks.length}`) : ""),
+      el("table", {},
+        el("thead", {}, el("tr", {},
+          el("th", {}, unit), ...(skew ? [el("th", {}, "pace")] : []), el("th", {}, "time"))),
+        el("tbody", {}, ...chunk.map((r) =>
+          el("tr", { class: r.kind || undefined },
+            el("td", {}, r.marker ? `${r.marker} ${r.dist}` : r.dist + (r.tags ? ` · ${r.tags}` : "")),
+            ...(skew ? [el("td", {}, r.pace)] : []),
+            el("td", {}, r.total))))),
+      el("div", { class: "strip-tape" }, "Tape here")));
+  // Row height doesn't shrink quite in step with the type, hence the 0.9.
+  const scale = per > BAND_ROWS ? 0.9 * BAND_ROWS / per : 1;
+  return el("div", { class: "strips", style: `--band-scale: ${scale}` }, ...strips);
+}
+
+$("#print-band").addEventListener("click", () => {
+  if (!splitsReport) return;
+  $("#band").replaceChildren(
+    el("p", { class: "band-note" }, "Cut along the dashed lines and tape around your wrist."),
+    bandStrips(splitsReport, state.unit));
+  window.print();
 });
 
 $("#share").addEventListener("click", async () => {

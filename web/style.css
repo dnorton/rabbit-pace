@@ -221,10 +221,11 @@ button { cursor: pointer; }
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 28px;
-  margin: 12px 0 0;
+  height: 36px; /* a taller touch target than the track itself */
+  margin: 8px 0 -4px;
   background: transparent;
   cursor: pointer;
+  touch-action: pan-y; /* sideways drags move the slider; vertical ones scroll */
 }
 .slider::-webkit-slider-runnable-track {
   height: 6px;
@@ -325,6 +326,7 @@ button { cursor: pointer; }
 .pill.toggle[aria-pressed="true"] { background: var(--accent-fill); color: var(--on-accent); box-shadow: none; }
 
 /* ---- Results. ---- */
+.panel-title { margin: 4px 4px 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
 .vdot { display: flex; align-items: baseline; gap: 8px; padding: 2px 4px 0; }
 .vdot-num {
   font-family: var(--num);
@@ -384,9 +386,23 @@ td.slower { color: var(--slower); }
 tr.mark > * { background: var(--accent-wash); }
 tr.mark > :first-child { color: var(--accent); box-shadow: inset 3px 0 0 var(--accent-fill); }
 tr.mark small { color: inherit; opacity: 0.75; }
+/* Fuel stops: a neutral tint and a droplet, distinct from halfway. */
+tr.fuel > * { background: var(--raised); }
+tr.fuel > :first-child::before {
+  content: "";
+  display: inline-block;
+  width: 0.7em;
+  height: 0.9em;
+  margin-right: 6px;
+  vertical-align: -0.05em;
+  background: var(--muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 18'%3E%3Cpath d='M7 0C7 0 0 7.5 0 11.5a7 7 0 0 0 14 0C14 7.5 7 0 7 0Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 18'%3E%3Cpath d='M7 0C7 0 0 7.5 0 11.5a7 7 0 0 0 14 0C14 7.5 7 0 7 0Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
 
 /* ---- Footer. ---- */
 footer { margin-top: 18px; text-align: center; }
+.actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
 .text-button {
   border: 0;
   border-radius: 999px;
@@ -399,3 +415,71 @@ footer { margin-top: 18px; text-align: center; }
 .text-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .fine { color: var(--muted); font-size: 11px; line-height: 1.5; margin: 18px 8px 0; }
 .fine a { color: inherit; }
+
+/* ---- Pace band: hidden on screen, the only thing on paper. ---- */
+#band { display: none; }
+
+@media print {
+  @page { margin: 10mm; }
+  html, body { background: #fff; color: #000; }
+  body { padding: 0; }
+  main { display: none; }
+  #band { display: block; font-family: var(--num); }
+  .band-note { margin: 0 0 4mm; font: 9pt var(--font); color: #555; }
+  /* One page: at most four strips across (fits A4 and Letter), never
+     split over a page break. */
+  .strips { display: flex; break-inside: avoid; }
+  /* Every strip runs to the foot of the page (Letter, the shorter of
+     Letter and A4), so even a short band is long enough to go round a
+     wrist; the blank end is where the tape goes. */
+  .strip {
+    display: flex;
+    flex-direction: column;
+    min-height: 245mm;
+    width: 45mm;
+    padding: 3mm;
+    border: 1px dashed #999;
+    margin: 0 -1px -1px 0; /* neighbouring strips share one cut line */
+    break-inside: avoid;
+  }
+  .strip header { text-align: center; margin-bottom: 2mm; }
+  .strip-brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 8pt;
+    font-weight: 700;
+  }
+  .strip-brand .logo { width: 6mm; height: 6mm; margin: -1mm 0; fill: #ff9f0a; }
+  .strip-race { margin-top: 1mm; font-size: 8pt; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  .strip-goal { font-size: 16pt; font-weight: 700; line-height: 1.1; }
+  .strip-meta { font-size: 7pt; color: #444; }
+
+  /* The band's table: reset the screen table styles, then keep it plain
+     black on white. */
+  .strip table { width: 100%; border-collapse: collapse; font-size: calc(8.5pt * var(--band-scale, 1)); font-variant-numeric: tabular-nums; }
+  .strip table th, .strip table td {
+    padding: calc(0.6mm * var(--band-scale, 1)) 0 calc(0.6mm * var(--band-scale, 1)) 2mm;
+    text-align: right;
+    white-space: nowrap;
+    background: none;
+    box-shadow: none;
+    color: #000;
+    border: 0;
+    border-top: 0.5pt solid #ccc;
+  }
+  .strip table th { font: 600 6.5pt var(--font); text-transform: uppercase; color: #555; border-top: 0; padding-bottom: 1mm; }
+  .strip table th:first-child, .strip table td:first-child { text-align: left; padding-left: 0; }
+  .strip table tr.half td { font-weight: 700; border-top: 1.5pt solid #000; }
+  .strip table tr.fuel td { font-style: italic; }
+  .strip table tr.fuel td:first-child::before { content: none; }
+  .strip-tape {
+    margin-top: auto;
+    padding-top: 4mm;
+    text-align: center;
+    font: 6.5pt var(--font);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #999;
+  }
+}
