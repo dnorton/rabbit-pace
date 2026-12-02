@@ -605,7 +605,7 @@ $("#both").addEventListener("click", () => {
 // ---- Pace band ------------------------------------------------------------
 
 const RACE_NAMES = { "5k": "5K", "10k": "10K", half: "Half marathon", marathon: "Marathon" };
-const BAND_ROWS = 36; // rows that fit on one strip at full size (about 21 cm)
+const BAND_ROWS = 30; // rows that fit on one strip at full size (about 16 cm)
 const BAND_STRIPS = 4; // strips side by side across one page
 
 // The band: the splits as they're shown, in as few strips as will hold
