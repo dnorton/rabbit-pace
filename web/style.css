@@ -429,13 +429,14 @@ footer { margin-top: 18px; text-align: center; }
   /* One page: at most four strips across (fits A4 and Letter), never
      split over a page break. */
   .strips { display: flex; break-inside: avoid; }
-  /* Every strip runs to the foot of the page (Letter, the shorter of
-     Letter and A4), so even a short band is long enough to go round a
-     wrist; the blank end is where the tape goes. */
+  /* Every strip runs nearly the height of the page, so even a short band
+     is long enough to go round a wrist; the blank end is where the tape
+     goes. Sized for Letter (shorter than A4) with room to spare: iOS
+     prints about 14% larger than the CSS sizes. */
   .strip {
     display: flex;
     flex-direction: column;
-    min-height: 245mm;
+    min-height: 205mm;
     width: 45mm;
     padding: 3mm;
     border: 1px dashed #999;
