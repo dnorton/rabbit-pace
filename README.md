@@ -36,6 +36,14 @@ rabbit also runs in the browser at **https://dnorton.github.io/rabbit-pace/**,
 with the same calculations as the CLI: splits, negative splits, fuel stops,
 race equivalents and training zones.
 
+Distance, time and pace are always on screen, and changing one updates the
+others: change the pace or the distance and the time follows; change the time
+and the pace follows. Tap the lock under the distance ("Distance stays
+fixed") to let the distance follow time and pace instead, e.g. to see how far
+you'll get in 30 minutes. Time and pace have sliders, or tap a value and type
+the digits: `4530` is 45:30. Below the form, pick splits, race times or
+training paces; **mi + km** adds the other unit to the tables.
+
 To install it on an iPhone, open that link in Safari, tap the Share button and
 choose **Add to Home Screen**. It then opens full-screen like an app and works
 offline, so it's there at the start line even with no signal.
