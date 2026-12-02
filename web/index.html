@@ -127,7 +127,10 @@
     <section id="panel" aria-label="Results"></section>
 
     <footer>
-      <button type="button" id="share" class="text-button" hidden>Share</button>
+      <div class="actions">
+        <button type="button" id="print-band" class="text-button" hidden>Print pace band</button>
+        <button type="button" id="share" class="text-button" hidden>Share</button>
+      </div>
       <p class="fine">
         VDOT is a trademark of The Run SMART Project, LLC. rabbit is not affiliated with or endorsed by them;
         it implements the published Daniels/Gilbert equations.
@@ -135,5 +138,8 @@
       </p>
     </footer>
   </main>
+
+  <!-- The pace band, built when printing; only shown on paper. -->
+  <div id="band" aria-hidden="true"></div>
 </body>
 </html>

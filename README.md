@@ -43,6 +43,9 @@ fixed") to let the distance follow time and pace instead, e.g. to see how far
 you'll get in 30 minutes. Time and pace have sliders, or tap a value and type
 the digits: `4530` is 45:30. Below the form, pick splits, race
 predictions or training paces; **mi + km** adds the other unit to the tables.
+**Print pace band** prints the splits, in the unit and with the options
+you've picked, as strips on a single page to cut out and tape around your
+wrist, with fuel stops and halfway marked.
 
 To install it on an iPhone, open that link in Safari, tap the Share button and
 choose **Add to Home Screen**. It then opens full-screen like an app and works
