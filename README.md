@@ -43,6 +43,11 @@ fixed") to let the distance follow time and pace instead, e.g. to see how far
 you'll get in 30 minutes. Time and pace have sliders, or tap a value and type
 the digits: `4530` is 45:30. Below the form, pick splits, race
 predictions or training paces; **mi + km** adds the other unit to the tables.
+For splits, the options row sets the split length (or **Custom…** for any
+length, such as 8 mi), and the **Pacing** and **Fuel** pills open a sheet:
+pacing from a 1.5% positive to a 1.5% negative split with a chart of each
+split against the average, and fuel stops by time or distance with how many
+gels to carry and where each stop falls.
 **Print pace band** prints the splits, in the unit and with the options
 you've picked, as strips on a single page to cut out and tape around your
 wrist, with fuel stops and halfway marked.
