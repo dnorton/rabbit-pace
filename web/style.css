@@ -251,6 +251,15 @@ button { cursor: pointer; }
   background: #fff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 3px 8px rgba(0, 0, 0, 0.18);
 }
+/* A centred slider (pacing) fills from the middle to the thumb (app.js
+   sets --from and --to), with a tick at the middle. */
+.slider.centered::-webkit-slider-runnable-track {
+  background:
+    linear-gradient(var(--muted), var(--muted)) 50% 50% / 2px 14px no-repeat,
+    linear-gradient(to right, var(--raised) var(--from, 50%), var(--accent-fill) var(--from, 50%),
+      var(--accent-fill) var(--to, 50%), var(--raised) var(--to, 50%));
+}
+.slider.centered::-moz-range-progress { background: transparent; }
 .slider:focus-visible { outline: none; }
 .slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--accent-fill); }
 
@@ -325,51 +334,70 @@ button { cursor: pointer; }
 .pill.toggle { border: 0; }
 .pill.toggle[aria-pressed="true"] { background: var(--accent-fill); color: var(--on-accent); box-shadow: none; }
 
-/* Pacing: a mini slider in a pill, negative split on the left, positive
-   on the right. The track fills from its middle (even) to the thumb
-   (app.js sets --from and --to), with a tick at the middle. */
-.pacing-pill { gap: 5px; padding: 0 9px 0 8px; cursor: pointer; }
-.pacing-pill:focus-within { outline: none; }
-.pacing-pill:has(:focus-visible) { outline: 2px solid var(--accent); }
-#skew-text { min-width: 4.6ch; font-variant-numeric: tabular-nums; }
-.mini-slider {
-  --mini-track: color-mix(in srgb, var(--muted) 40%, transparent);
-  -webkit-appearance: none;
-  appearance: none;
-  width: 40px;
-  height: 31px; /* the pill's height: the whole of it is the touch target */
-  margin: 0;
-  background: transparent;
-  cursor: pointer;
-  touch-action: pan-y;
-}
-.mini-slider::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
-  background:
-    linear-gradient(var(--text), var(--text)) 50% 50% / 2px 4px no-repeat,
-    linear-gradient(to right, var(--mini-track) var(--from, 50%), var(--accent-fill) var(--from, 50%),
-      var(--accent-fill) var(--to, 50%), var(--mini-track) var(--to, 50%));
-}
-.mini-slider::-moz-range-track { height: 4px; border-radius: 2px; background: var(--mini-track); }
-.mini-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
-  margin-top: -5px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 2px 5px rgba(0, 0, 0, 0.2);
-}
-.mini-slider::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
+/* ---- Pacing sheet: slides up from the bottom, like an iOS sheet. ---- */
+.sheet {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: 540px;
+  max-height: 92vh;
+  margin: 0 auto;
   border: 0;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 2px 5px rgba(0, 0, 0, 0.2);
+  border-radius: 20px 20px 0 0;
+  padding: 16px 20px calc(20px + env(safe-area-inset-bottom));
+  background: var(--card);
+  color: var(--text);
+  box-sizing: border-box;
+  overflow-y: auto;
 }
-.mini-slider:focus-visible { outline: none; }
+.sheet[open] { animation: sheet-up 0.22s ease-out; }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+.sheet::backdrop { background: rgba(0, 0, 0, 0.45); }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; }
+.sheet-head h2 { margin: 0; font-size: 17px; font-weight: 700; }
+.sheet-done {
+  border: 0;
+  background: none;
+  padding: 6px 0;
+  color: var(--accent);
+  font: 600 16px var(--font);
+}
+.sheet-value { margin: 14px 0 2px; font: 700 24px var(--num); letter-spacing: -0.01em; }
+.sheet-sub { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+.halves { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.halves > div { display: flex; flex-direction: column; gap: 4px; }
+.halves-label { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.halves-num {
+  border-radius: 12px;
+  background: var(--raised);
+  padding: 6px 12px;
+  font: 600 24px var(--num);
+  font-variant-numeric: tabular-nums;
+}
+.halves-num small { margin-left: 3px; font: 500 14px var(--font); color: var(--muted); }
+.sheet:focus, .sheet :focus:not(:focus-visible) { outline: none; }
+.pace-chart svg { display: block; width: 100%; height: auto; margin: 16px 0 6px; overflow: visible; }
+.pace-chart rect.faster { fill: var(--faster); }
+.pace-chart rect.slower { fill: var(--slower); }
+.pace-chart rect.even { fill: var(--muted); }
+.pace-chart .base { stroke: var(--line); stroke-width: 1; }
+.pace-chart .half { stroke: var(--accent-fill); stroke-width: 2; stroke-linecap: round; }
+.pace-chart text { fill: var(--muted); font: 10px var(--font); }
+.pace-key { display: flex; justify-content: center; gap: 6px; margin: 0 0 14px; font-size: 12px; color: var(--muted); }
+.pace-key .key::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.pace-key .key.faster { color: var(--faster); }
+.pace-key .key.slower { color: var(--slower); }
+.sheet .slider { margin-top: 4px; }
+.sheet-ends { display: flex; justify-content: space-between; margin-top: 2px; font-size: 13px; color: var(--muted); }
+.sheet-reset { display: block; margin: 18px auto 0; }
 
 /* ---- Results. ---- */
 .panel-title { margin: 4px 4px 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }

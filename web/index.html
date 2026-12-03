@@ -99,10 +99,7 @@
           <option value="none" data-short="No splits">None</option>
         </select>
       </label>
-      <label class="pill pacing-pill split-only" title="Pacing: negative split (left) to positive split (right)">
-        <input type="range" class="mini-slider" id="skew" min="-1.5" max="1.5" step="0.1" value="0" aria-label="Pacing, negative split to positive split">
-        <output id="skew-text" for="skew" aria-hidden="true"></output>
-      </label>
+      <button type="button" class="pill split-only" id="pacing-open" aria-haspopup="dialog"></button>
       <label class="pill split-only"><span class="visually-hidden">Fuel</span><span class="pill-text" aria-hidden="true"></span>
         <select id="fuel">
           <option value="">No fuel</option>
@@ -130,6 +127,24 @@
       </p>
     </footer>
   </main>
+
+  <dialog id="pacing-sheet" class="sheet" aria-labelledby="pacing-title" autofocus>
+    <header class="sheet-head">
+      <h2 id="pacing-title">Pacing</h2>
+      <button type="button" class="sheet-done" id="pacing-done">Done</button>
+    </header>
+    <p class="sheet-value" id="pacing-value"></p>
+    <p class="sheet-sub" id="pacing-sub"></p>
+    <div class="halves">
+      <div><span class="halves-label">First half</span><span class="halves-num" id="half-1"></span></div>
+      <div><span class="halves-label">Second half</span><span class="halves-num" id="half-2"></span></div>
+    </div>
+    <div class="pace-chart" id="pace-chart" aria-hidden="true"></div>
+    <p class="pace-key" id="pace-key" aria-hidden="true"></p>
+    <input type="range" class="slider centered" id="skew" min="-1.5" max="1.5" step="0.1" value="0" aria-label="Pacing, positive split to negative split">
+    <div class="sheet-ends" aria-hidden="true"><span>Faster start</span><span>Faster finish</span></div>
+    <button type="button" class="text-button sheet-reset" id="pacing-reset">Reset to even</button>
+  </dialog>
 
   <!-- The pace band, built when printing; only shown on paper. -->
   <div id="band" aria-hidden="true"></div>

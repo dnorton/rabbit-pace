@@ -38,8 +38,8 @@ const DEFAULTS = {
 };
 
 // Pacing: state.skew is the negative split in percent (below 0, a positive
-// split). The slider runs from negative on the left to positive on the
-// right, so its value is -skew.
+// split). Its slider, in the pacing sheet, runs from positive on the left to
+// negative on the right (as Coros does), so its value is the skew itself.
 const SKEW_MAX = 1.5;
 
 const state = load();
@@ -149,11 +149,16 @@ function panelArgs() {
   if (state.tab === "zones") return ["-zones"];
   const args = ["-halfway"];
   if (state.every && state.every !== "none") args.push("-every", state.every);
-  const skew = Number(state.skew);
-  if (skew > 0) args.push("-neg", String(skew));
-  if (skew < 0) args.push("-pos", String(-skew));
+  args.push(...skewArgs());
   if (state.fuel) args.push("-fuel", state.fuel);
   return args;
+}
+
+function skewArgs() {
+  const skew = Number(state.skew);
+  if (skew > 0) return ["-neg", String(skew)];
+  if (skew < 0) return ["-pos", String(-skew)];
+  return [];
 }
 
 function calc(args) {
@@ -240,13 +245,9 @@ function renderForm(sub = {}) {
   every.querySelector(`option[value="${state.unit === "km" ? "1k" : "1mi"}"]`).hidden = true;
   every.querySelector(`option[value="${state.unit === "km" ? "1mi" : "1k"}"]`).hidden = false;
   every.value = state.every;
-  const skewSlider = $("#skew");
   const skew = Number(state.skew);
-  skewSlider.value = String(-skew);
-  paintCentered(skewSlider);
-  // Short: a negative split is "−0.3%", a positive one "+0.3%".
-  $("#skew-text").textContent = skew ? `${skew > 0 ? "\u2212" : "+"}${Math.abs(skew).toFixed(1)}%` : "Even";
-  skewSlider.setAttribute("aria-valuetext", skewLabel(skew));
+  $("#pacing-open").textContent = skew ? `${skew > 0 ? "Neg" : "Pos"} ${Math.abs(skew).toFixed(1)}%` : "Even pace";
+  $("#pacing-open").setAttribute("aria-label", `Pacing: ${skewLabel(skew)}`);
   $("#fuel").value = state.fuel;
   for (const select of document.querySelectorAll(".pill select")) {
     const opt = select.selectedOptions[0];
@@ -602,49 +603,115 @@ for (const [k, slider] of Object.entries(sliders)) {
   });
 }
 
-// Pacing, in 0.1% steps.
+// ---- Pacing sheet ---------------------------------------------------------
+// The Pacing pill opens a sheet with a full-width slider, the pace of each
+// split as a chart, and the two halves' paces.
+
+const sheet = $("#pacing-sheet");
+
 function setSkew(value) {
-  const skew = Math.round(-value * 10) / 10 || 0; // no "-0"
+  const skew = Math.round(value * 10) / 10 || 0; // no "-0"
   if (String(skew) === state.skew) return;
   state.skew = String(skew);
   update();
+  renderSheet();
 }
-$("#skew").addEventListener("input", () => setSkew(Number($("#skew").value)));
 
-// The pacing slider is too small to aim at 0.1% steps, so it drags
-// relatively: every SKEW_PX of sideways movement is one step, wherever the
-// finger started and even past the ends of the pill. A tap nudges one
-// step towards the side tapped.
-const SKEW_PX = 6;
-{
+const paceSecs = (clock) => secondsOf(digitsOf(clock));
+
+function renderSheet() {
+  if (!sheet.open) return;
+  const skew = Number(state.skew);
   const slider = $("#skew");
-  let drag = null;
-  slider.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    slider.setPointerCapture(e.pointerId);
-    drag = { x: e.clientX, value: Number(slider.value), moved: false };
-  });
-  slider.addEventListener("pointermove", (e) => {
-    if (!drag || !slider.hasPointerCapture(e.pointerId)) return;
-    const dx = e.clientX - drag.x;
-    if (!drag.moved && Math.abs(dx) < 4) return;
-    drag.moved = true;
-    setSkew(Math.max(-SKEW_MAX, Math.min(SKEW_MAX, drag.value + Math.round(dx / SKEW_PX) / 10)));
-  });
-  slider.addEventListener("pointerup", (e) => {
-    if (drag && !drag.moved) {
-      const r = slider.getBoundingClientRect();
-      const min = Number(slider.min);
-      const max = Number(slider.max);
-      const thumbX = r.left + 7 + ((drag.value - min) / (max - min)) * (r.width - 14);
-      const step = e.clientX < thumbX ? -0.1 : 0.1;
-      setSkew(Math.max(-SKEW_MAX, Math.min(SKEW_MAX, drag.value + step)));
-    }
-    drag = null;
-  });
-  slider.addEventListener("pointercancel", () => (drag = null));
+  slider.value = String(skew);
+  slider.setAttribute("aria-valuetext", skewLabel(skew));
+  paintCentered(slider);
+  $("#pacing-value").textContent = skewLabel(skew);
+  const pct = Math.abs(skew).toFixed(1);
+  $("#pacing-sub").textContent = !skew
+    ? "The same pace from start to finish."
+    : skew > 0
+      ? `Start ${pct}% slower than average and finish ${pct}% faster.`
+      : `Start ${pct}% faster than average and finish ${pct}% slower.`;
+
+  // The splits for the chart: one per unit, whatever the table shows.
+  const args = baseArgs();
+  const res = typeof args === "string" ? null : calc([...args, "-halfway", ...skewArgs()]);
+  const chart = $("#pace-chart");
+  if (!res || res.error) {
+    chart.replaceChildren();
+    $("#half-1").textContent = $("#half-2").textContent = "–";
+    return;
+  }
+  const t = res.report.table;
+  const col = (name) => t.headers.indexOf(name);
+  const iPace = col(`Pace /${state.unit}`);
+  const iTotal = col("Total Time");
+  const splits = [];
+  let halfAt = null;
+  for (const row of t.rows) {
+    const c = row.cells;
+    if (/half/i.test(c[0])) halfAt = paceSecs(c[iTotal]);
+    if (/^\d+/.test(c[0])) splits.push({ to: parseFloat(c[1]), pace: paceSecs(c[iPace]) });
+  }
+
+  // The halves.
+  const total = state.time;
+  const half = distInUnit() / 2;
+  const unit = `/${state.unit}`;
+  if (halfAt) {
+    $("#half-1").replaceChildren(fmtClock(digitsFor(halfAt / half)), el("small", {}, unit));
+    $("#half-2").replaceChildren(fmtClock(digitsFor((total - halfAt) / half)), el("small", {}, unit));
+  }
+
+  // The chart: a bar per split, up from the average pace if it's faster
+  // (green, as in the table) and down if slower (blue), with halfway
+  // marked in amber as in the table.
+  const W = 320, H = 112, B = 18, MID = (H - B) / 2;
+  const dist = splits.at(-1)?.to || 1;
+  const avg = state.pace;
+  // Scaled so 1.5% fills the height, whatever the setting: the bars grow
+  // as the slider moves rather than always filling the chart.
+  const full = avg * (SKEW_MAX / 100) * 1.1;
+  const x = (d) => (d / dist) * W;
+  const bars = [];
+  let from = 0;
+  for (const sp of splits) {
+    const h = Math.max(-1, Math.min(1, (avg - sp.pace) / full)) * (MID - 4);
+    const kind = Math.abs(h) < 0.5 ? "even" : h > 0 ? "faster" : "slower";
+    const top = h > 0 ? MID - h : MID;
+    bars.push(`<rect class="${kind}" x="${(x(from) + 1).toFixed(1)}" y="${top.toFixed(1)}" width="${Math.max(1, x(sp.to) - x(from) - 2).toFixed(1)}" height="${Math.max(1.5, Math.abs(h)).toFixed(1)}" rx="1.5"/>`);
+    from = sp.to;
+  }
+  chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}">
+    <line class="base" x1="0" x2="${W}" y1="${MID}" y2="${MID}"/>
+    ${bars.join("")}
+    <line class="half" x1="${x(half)}" x2="${x(half)}" y1="4" y2="${H - B - 4}"/>
+    <text x="0" y="${H - 4}">Start</text>
+    <text x="${x(half)}" y="${H - 4}" text-anchor="middle">Halfway</text>
+    <text x="${W}" y="${H - 4}" text-anchor="end">Finish</text>
+  </svg>`;
+  $("#pace-key").replaceChildren(
+    el("span", { class: "key faster" }, "Faster"),
+    el("span", { class: "key slower" }, "Slower"),
+    el("span", {}, `than the ${fmtClock(digitsFor(avg))} ${unit} average`));
 }
+
+$("#pacing-open").addEventListener("click", () => {
+  sheet.showModal();
+  renderSheet();
+});
+$("#pacing-done").addEventListener("click", () => sheet.close());
+$("#pacing-reset").addEventListener("click", () => setSkew(0));
+// A tap on the backdrop (the dialog itself, outside its content) closes it.
+sheet.addEventListener("click", (e) => {
+  if (e.target !== sheet) return;
+  const r = sheet.getBoundingClientRect();
+  const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  if (!inside) sheet.close();
+});
+$("#skew").addEventListener("input", () => setSkew(Number($("#skew").value)));
+trackPointer($("#skew"), (frac) => setSkew(-SKEW_MAX + frac * 2 * SKEW_MAX));
 
 for (const chip of document.querySelectorAll(".chip")) {
   chip.addEventListener("click", () => {
