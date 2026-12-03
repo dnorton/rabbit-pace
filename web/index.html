@@ -97,19 +97,11 @@
           <option value="1mi">Every mile</option>
           <option value="5k">Every 5 km</option>
           <option value="none" data-short="No splits">None</option>
+          <option value="custom">Custom…</option>
         </select>
       </label>
       <button type="button" class="pill split-only" id="pacing-open" aria-haspopup="dialog"></button>
-      <label class="pill split-only"><span class="visually-hidden">Fuel</span><span class="pill-text" aria-hidden="true"></span>
-        <select id="fuel">
-          <option value="">No fuel</option>
-          <option value="20min" data-short="Fuel 20 min">Fuel every 20 min</option>
-          <option value="30min" data-short="Fuel 30 min">Fuel every 30 min</option>
-          <option value="40min" data-short="Fuel 40 min">Fuel every 40 min</option>
-          <option value="45min" data-short="Fuel 45 min">Fuel every 45 min</option>
-          <option value="1h" data-short="Fuel hourly">Fuel every hour</option>
-        </select>
-      </label>
+      <button type="button" class="pill split-only" id="fuel-open" aria-haspopup="dialog"></button>
       <button type="button" class="pill toggle" id="both" aria-pressed="false" aria-label="Show both units in the table">km + mi</button>
     </div>
 
@@ -144,6 +136,43 @@
     <input type="range" class="slider centered" id="skew" min="-1.5" max="1.5" step="0.1" value="0" aria-label="Pacing, positive split to negative split">
     <div class="sheet-ends" aria-hidden="true"><span>Faster start</span><span>Faster finish</span></div>
     <button type="button" class="text-button sheet-reset" id="pacing-reset">Reset to even</button>
+  </dialog>
+
+  <dialog id="fuel-sheet" class="sheet" aria-labelledby="fuel-title" autofocus>
+    <header class="sheet-head">
+      <h2 id="fuel-title">Fuel</h2>
+      <button type="button" class="sheet-done">Done</button>
+    </header>
+    <p class="sheet-value" id="fuel-value"></p>
+    <p class="sheet-sub" id="fuel-sub"></p>
+    <div class="segmented sheet-seg" role="radiogroup" aria-label="Fuel">
+      <label><input type="radio" name="fuel-by" value="none"><span>None</span></label>
+      <label><input type="radio" name="fuel-by" value="time"><span>By time</span></label>
+      <label><input type="radio" name="fuel-by" value="dist"><span>By distance</span></label>
+    </div>
+    <div id="fuel-controls">
+      <div class="halves">
+        <div><span class="halves-label">Stops</span><span class="halves-num" id="fuel-count"></span></div>
+        <div><span class="halves-label">Last stop</span><span class="halves-num" id="fuel-last"></span></div>
+      </div>
+      <div class="fuel-line" id="fuel-line" aria-hidden="true"></div>
+      <input type="range" class="slider" id="fuel-slider" min="0" max="1" step="1" aria-label="Fuel every">
+      <div class="sheet-ends" aria-hidden="true"><span id="fuel-min"></span><span id="fuel-max"></span></div>
+    </div>
+  </dialog>
+
+  <dialog id="split-sheet" class="sheet" aria-labelledby="split-title">
+    <header class="sheet-head">
+      <h2 id="split-title">Custom splits</h2>
+      <button type="button" class="sheet-done" id="split-done">Done</button>
+    </header>
+    <p class="sheet-sub">A split every</p>
+    <div class="value split-value">
+      <input id="split-input" inputmode="decimal" autocomplete="off" enterkeyhint="done" aria-label="Split length">
+      <span class="suffix" id="split-unit">mi</span>
+    </div>
+    <div class="chips" id="split-chips" role="group" aria-label="Common split lengths"></div>
+    <p class="hint error" id="split-msg"></p>
   </dialog>
 
   <!-- The pace band, built when printing; only shown on paper. -->

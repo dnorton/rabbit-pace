@@ -330,8 +330,8 @@ button { cursor: pointer; }
   color: var(--text);
   background: var(--card);
 }
-.pill:focus-within { outline: 2px solid var(--accent); }
-.pill.toggle { border: 0; }
+.pill:has(:focus-visible), .pill:focus-visible { outline: 2px solid var(--accent); }
+button.pill { border: 0; }
 .pill.toggle[aria-pressed="true"] { background: var(--accent-fill); color: var(--on-accent); box-shadow: none; }
 
 /* ---- Pacing sheet: slides up from the bottom, like an iOS sheet. ---- */
@@ -398,6 +398,18 @@ button { cursor: pointer; }
 .sheet .slider { margin-top: 4px; }
 .sheet-ends { display: flex; justify-content: space-between; margin-top: 2px; font-size: 13px; color: var(--muted); }
 .sheet-reset { display: block; margin: 18px auto 0; }
+.sheet-seg { display: flex; margin: 0 0 14px; }
+#fuel-controls.off { visibility: hidden; }
+.fuel-line svg { display: block; width: 100%; height: auto; margin: 14px 0 4px; overflow: visible; }
+.fuel-line .race { stroke: var(--raised); stroke-width: 4; stroke-linecap: round; }
+.fuel-line .half { stroke: var(--accent-fill); stroke-width: 2; stroke-linecap: round; }
+.fuel-line .drop { fill: var(--accent-fill); }
+.fuel-line text { fill: var(--muted); font: 10px var(--font); }
+.fuel-line text.at { fill: var(--text); font: 600 9px var(--num); }
+.split-value { justify-content: flex-start; margin-bottom: 4px; }
+#split-sheet .sheet-sub { margin-top: 12px; }
+#split-sheet .chips { margin-top: 14px; }
+#split-sheet .hint { margin: 12px 0 0; }
 
 /* ---- Results. ---- */
 .panel-title { margin: 4px 4px 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }

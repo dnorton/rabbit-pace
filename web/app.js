@@ -35,6 +35,8 @@ const DEFAULTS = {
   every: "",
   skew: "0",
   fuel: "",
+  fuelTime: "30min", // the last time and distance picked in the fuel
+  fuelDist: "", //      sheet, for switching between the two
 };
 
 // Pacing: state.skew is the negative split in percent (below 0, a positive
@@ -234,7 +236,7 @@ function renderForm(sub = {}) {
     if (state[k] > 0) slider.value = String(-Math.round(state[k]));
     paintSlider(slider);
   }
-  for (const chip of document.querySelectorAll(".chip")) {
+  for (const chip of document.querySelectorAll(".chip[data-dist]")) {
     chip.setAttribute("aria-pressed", String(state.dist === chip.dataset.dist && state.solve !== "dist"));
   }
 
@@ -244,11 +246,17 @@ function renderForm(sub = {}) {
   every.options[0].textContent = state.unit === "km" ? "Every km" : "Every mile";
   every.querySelector(`option[value="${state.unit === "km" ? "1k" : "1mi"}"]`).hidden = true;
   every.querySelector(`option[value="${state.unit === "km" ? "1mi" : "1k"}"]`).hidden = false;
+  // A custom split length gets its own entry, just before "Custom…".
+  every.querySelector("option.custom-every")?.remove();
+  if (state.every && !FIXED_EVERY.includes(state.every)) {
+    const label = `Every ${fmtLength(state.every)}`;
+    every.querySelector('option[value="custom"]').before(el("option", { class: "custom-every", value: state.every, "data-short": label }, label));
+  }
   every.value = state.every;
   const skew = Number(state.skew);
   $("#pacing-open").textContent = skew ? `${skew > 0 ? "Neg" : "Pos"} ${Math.abs(skew).toFixed(1)}%` : "Even pace";
   $("#pacing-open").setAttribute("aria-label", `Pacing: ${skewLabel(skew)}`);
-  $("#fuel").value = state.fuel;
+  $("#fuel-open").textContent = fuelLabel("Fuel ", "No fuel");
   for (const select of document.querySelectorAll(".pill select")) {
     const opt = select.selectedOptions[0];
     select.parentElement.querySelector(".pill-text").textContent = opt.dataset.short || opt.textContent;
@@ -701,19 +709,205 @@ $("#pacing-open").addEventListener("click", () => {
   sheet.showModal();
   renderSheet();
 });
-$("#pacing-done").addEventListener("click", () => sheet.close());
 $("#pacing-reset").addEventListener("click", () => setSkew(0));
-// A tap on the backdrop (the dialog itself, outside its content) closes it.
-sheet.addEventListener("click", (e) => {
-  if (e.target !== sheet) return;
-  const r = sheet.getBoundingClientRect();
-  const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-  if (!inside) sheet.close();
-});
+// A tap on the backdrop (the dialog itself, outside its content) closes
+// a sheet, as does its Done button (the split sheet's Done applies first).
+for (const d of document.querySelectorAll("dialog.sheet")) {
+  d.addEventListener("click", (e) => {
+    if (e.target !== d) return;
+    const r = d.getBoundingClientRect();
+    const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (!inside) d.close();
+  });
+  d.querySelector(".sheet-done:not(#split-done)")?.addEventListener("click", () => d.close());
+}
 $("#skew").addEventListener("input", () => setSkew(Number($("#skew").value)));
 trackPointer($("#skew"), (frac) => setSkew(-SKEW_MAX + frac * 2 * SKEW_MAX));
 
-for (const chip of document.querySelectorAll(".chip")) {
+// ---- Lengths and fuel intervals --------------------------------------------
+// Custom split lengths and fuel distances are kept as the engine reads
+// them: "8mi", "2.5k". Fuel times are "30min" or (from older versions) "1h".
+
+const FIXED_EVERY = ["", "400m", "1k", "1mi", "5k", "none"];
+
+// "8mi" -> { n: 8, unit: "mi" }, "2.5k" -> { n: 2.5, unit: "km" }, or null.
+function lengthOf(s) {
+  const m = /^(\d+(?:\.\d+)?)(k|mi)$/.exec(s || "");
+  return m ? { n: Number(m[1]), unit: m[2] === "k" ? "km" : "mi" } : null;
+}
+const lengthArg = (n, unit) => `${round2(n)}${unit === "km" ? "k" : "mi"}`;
+function fmtLength(s) {
+  const l = lengthOf(s);
+  return l ? `${round2(l.n)} ${l.unit}` : s;
+}
+
+// A custom length in another unit, converted and rounded to a half.
+function inUnit(s, unit) {
+  const l = lengthOf(s);
+  if (!l || l.unit === unit || FIXED_EVERY.includes(s)) return s;
+  const n = Math.max(0.5, Math.round(((l.n * UNIT_METERS[l.unit]) / UNIT_METERS[unit]) * 2) / 2);
+  return lengthArg(n, unit);
+}
+
+// Fuel as { by: "none" | "time" | "dist", n }, n in minutes or in the
+// distance's unit.
+function fuelOf(s = state.fuel) {
+  const t = /^(\d+(?:\.\d+)?)(min|h)$/.exec(s || "");
+  if (t) return { by: "time", n: Number(t[1]) * (t[2] === "h" ? 60 : 1) };
+  const l = lengthOf(s);
+  if (l) return { by: "dist", n: l.n, unit: l.unit };
+  return { by: "none" };
+}
+function fuelLabel(prefix, none) {
+  const f = fuelOf();
+  if (f.by === "time") return `${prefix}${f.n} min`;
+  if (f.by === "dist") return `${prefix}${round2(f.n)} ${f.unit}`;
+  return none;
+}
+
+// ---- Fuel sheet -----------------------------------------------------------
+// The Fuel pill opens a sheet: none, by time or by distance; how many
+// stops (gels to carry) and when the last is; the stops along the race;
+// and a slider for how often.
+
+const fuelSheet = $("#fuel-sheet");
+const FUEL_RANGE = { time: [10, 60, 5], km: [1, 15, 0.5], mi: [1, 10, 0.5] };
+
+function setFuel(value) {
+  if (value === state.fuel) return renderFuelSheet();
+  state.fuel = value;
+  const f = fuelOf();
+  if (f.by === "time") state.fuelTime = value;
+  if (f.by === "dist") state.fuelDist = value;
+  update();
+  renderFuelSheet();
+}
+
+function setFuelBy(by) {
+  if (by === "none") setFuel("");
+  else if (by === "time") setFuel(state.fuelTime || "30min");
+  else setFuel(inUnit(state.fuelDist, state.unit) || lengthArg(state.unit === "km" ? 5 : 3, state.unit));
+}
+
+// The stops, [{ dist, at }] in the current unit and seconds, from the
+// engine's fuel rows (and split rows a stop lands on).
+function fuelStops() {
+  const args = baseArgs();
+  if (typeof args === "string" || !state.fuel) return [];
+  const res = calc([...args, "-fuel", state.fuel]);
+  if (res.error) return [];
+  const t = res.report.table;
+  const iTotal = t.headers.indexOf("Total Time");
+  return t.rows
+    .filter((row) => /fuel/i.test(row.cells[0]))
+    .map((row) => ({ dist: parseFloat(row.cells[1]), at: paceSecs(row.cells[iTotal]) }));
+}
+
+function renderFuelSheet() {
+  if (!fuelSheet.open) return;
+  const f = fuelOf();
+  for (const r of document.querySelectorAll('input[name="fuel-by"]')) r.checked = r.value === f.by;
+  // Hidden but still taking its space, so the sheet keeps its height and
+  // the None / By time / By distance buttons stay under the finger.
+  $("#fuel-controls").classList.toggle("off", f.by === "none");
+  $("#fuel-value").textContent = fuelLabel("Every ", "No fuel");
+  if (f.by === "none") {
+    $("#fuel-sub").textContent = "No fuel stops in the splits or on the pace band.";
+    return;
+  }
+
+  // The slider: minutes, or the distance in the current unit.
+  const [lo, hi, step] = FUEL_RANGE[f.by === "time" ? "time" : state.unit];
+  const slider = $("#fuel-slider");
+  slider.min = String(lo);
+  slider.max = String(hi);
+  slider.step = String(step);
+  slider.value = String(f.n);
+  slider.setAttribute("aria-valuetext", $("#fuel-value").textContent);
+  paintSlider(slider);
+  const u = f.by === "time" ? "min" : state.unit;
+  $("#fuel-min").textContent = `${lo} ${u}`;
+  $("#fuel-max").textContent = `${hi} ${u}`;
+
+  const stops = fuelStops();
+  const dist = distInUnit();
+  const last = stops.at(-1);
+  $("#fuel-count").replaceChildren(String(stops.length), el("small", {}, stops.length === 1 ? "gel" : "gels"));
+  $("#fuel-last").replaceChildren(last ? fmtClock(digitsFor(last.at)) : "–");
+  $("#fuel-sub").textContent = !stops.length
+    ? "The race is over before the first stop."
+    : `${stops.length} ${stops.length === 1 ? "stop" : "stops"}, the last ${fmtClock(digitsFor(state.time - last.at))} from the finish.`;
+
+  // The race as a line with a drop at each stop and halfway in amber.
+  // Times label the drops when there's room for them.
+  const W = 320, H = 64, Y = 36;
+  const x = (d) => 8 + (d / dist) * (W - 16);
+  const roomy = stops.every((s, i) => i === 0 || x(s.dist) - x(stops[i - 1].dist) >= 38);
+  const drop = (cx) => `<path class="drop" d="M${cx.toFixed(1)},${Y - 15}c0,0 -6,6.5 -6,10a6,6 0 0 0 12,0c0,-3.5 -6,-10 -6,-10z"/>`;
+  $("#fuel-line").innerHTML = `<svg viewBox="0 0 ${W} ${H}">
+    <line class="race" x1="8" x2="${W - 8}" y1="${Y}" y2="${Y}"/>
+    <line class="half" x1="${x(dist / 2)}" x2="${x(dist / 2)}" y1="${Y - 7}" y2="${Y + 7}"/>
+    ${stops.map((s) => drop(x(s.dist))).join("")}
+    ${roomy ? stops.map((s) => `<text class="at" x="${x(s.dist).toFixed(1)}" y="${Y - 19}" text-anchor="middle">${fmtClock(digitsFor(s.at))}</text>`).join("") : ""}
+    <text x="8" y="${H - 4}">Start</text>
+    <text x="${x(dist / 2)}" y="${H - 4}" text-anchor="middle">Halfway</text>
+    <text x="${W - 8}" y="${H - 4}" text-anchor="end">Finish</text>
+  </svg>`;
+}
+
+$("#fuel-open").addEventListener("click", () => {
+  fuelSheet.showModal();
+  renderFuelSheet();
+});
+function setFuelFromSlider(v) {
+  if (fuelOf().by === "time") setFuel(`${Math.round(v / 5) * 5}min`);
+  else setFuel(lengthArg(Math.round(v * 2) / 2, state.unit));
+}
+$("#fuel-slider").addEventListener("input", () => setFuelFromSlider(Number($("#fuel-slider").value)));
+trackPointer($("#fuel-slider"), (frac) => {
+  const s = $("#fuel-slider");
+  setFuelFromSlider(Number(s.min) + frac * (Number(s.max) - Number(s.min)));
+});
+
+// ---- Custom split sheet ---------------------------------------------------
+// "Custom…" in the split picker opens a sheet to type a split length (or
+// pick a common one); it then has its own entry in the picker.
+
+const splitSheet = $("#split-sheet");
+const SPLIT_CHIPS = { mi: [2, 3, 5, 8], km: [2, 3, 10, 15] };
+
+function openSplitSheet() {
+  const l = lengthOf(state.every);
+  $("#split-unit").textContent = state.unit;
+  $("#split-input").value = l && l.unit === state.unit ? round2(l.n) : "";
+  $("#split-input").placeholder = state.unit === "km" ? "10" : "8";
+  $("#split-msg").textContent = "";
+  $("#split-chips").replaceChildren(...SPLIT_CHIPS[state.unit].map((n) =>
+    el("button", { type: "button", class: "chip", "data-n": n }, `${n} ${state.unit}`)));
+  splitSheet.showModal();
+  $("#split-input").focus();
+}
+
+function applySplit(n) {
+  const max = distInUnit();
+  const msg = $("#split-msg");
+  if (!(n >= 0.1)) return (msg.textContent = `Enter a length of at least 0.1 ${state.unit}.`);
+  if (n >= max) return (msg.textContent = `That's the whole race: enter less than ${round2(max)} ${state.unit}.`);
+  state.every = lengthArg(n, state.unit);
+  splitSheet.close();
+  update();
+}
+
+$("#split-done").addEventListener("click", () => applySplit(parseFloat($("#split-input").value)));
+$("#split-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") applySplit(parseFloat($("#split-input").value));
+});
+$("#split-chips").addEventListener("click", (e) => {
+  const n = e.target.closest("button")?.dataset.n;
+  if (n) applySplit(Number(n));
+});
+
+for (const chip of document.querySelectorAll(".chip[data-dist]")) {
   chip.addEventListener("click", () => {
     state.dist = chip.dataset.dist;
     edited("dist");
@@ -730,7 +924,16 @@ document.addEventListener("change", (e) => {
     if (state.pace) state.pace *= ratio;
     if (state.dist && !PRESETS[state.dist]) state.dist = String(parseFloat(state.dist) / ratio);
     state.unit = t.value;
-  } else if (["every", "fuel"].includes(t.id)) state[t.id] = t.value;
+    // Keep custom lengths in the new unit, rounded to a half.
+    state.every = inUnit(state.every, t.value);
+    state.fuel = inUnit(state.fuel, t.value);
+    state.fuelDist = inUnit(state.fuelDist, t.value);
+  } else if (t.id === "every" && t.value === "custom") {
+    renderForm(); // put the picker back until a length is entered
+    openSplitSheet();
+    return;
+  } else if (t.id === "every") state.every = t.value;
+  else if (t.name === "fuel-by") return setFuelBy(t.value);
   else return;
   update();
 });
