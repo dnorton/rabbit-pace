@@ -36,6 +36,12 @@ const DEFAULTS = {
   skew: "0",
   fuel: "",
 };
+
+// Pacing: state.skew is the negative split in percent (below 0, a positive
+// split). The slider runs from negative on the left to positive on the
+// right, so its value is -skew.
+const SKEW_MAX = 1.5;
+
 const state = load();
 
 let ready = false;
@@ -44,6 +50,11 @@ let splitsReport = null; // the splits shown, for printing a pace band
 
 // ---- Small helpers --------------------------------------------------------
 
+function skewLabel(skew = Number(state.skew)) {
+  if (!skew) return "Even pace";
+  return `${skew > 0 ? "Negative" : "Positive"} split ${Math.abs(skew).toFixed(1)}%`;
+}
+
 function load() {
   let saved = {};
   try {
@@ -51,6 +62,8 @@ function load() {
   } catch {}
   const s = { ...DEFAULTS, ...saved };
   if (!["time", "pace", "dist"].includes(s.solve) || (s.solve === "dist" && !s.solveDist)) s.solve = "time";
+  // Pacing used to go to 5%; the slider stops at 1.5%.
+  s.skew = String(Math.max(-SKEW_MAX, Math.min(SKEW_MAX, Number(s.skew) || 0)));
   return s;
 }
 
@@ -227,7 +240,13 @@ function renderForm(sub = {}) {
   every.querySelector(`option[value="${state.unit === "km" ? "1k" : "1mi"}"]`).hidden = true;
   every.querySelector(`option[value="${state.unit === "km" ? "1mi" : "1k"}"]`).hidden = false;
   every.value = state.every;
-  $("#skew").value = state.skew;
+  const skewSlider = $("#skew");
+  const skew = Number(state.skew);
+  skewSlider.value = String(-skew);
+  paintCentered(skewSlider);
+  // Short: a negative split is "−0.3%", a positive one "+0.3%".
+  $("#skew-text").textContent = skew ? `${skew > 0 ? "\u2212" : "+"}${Math.abs(skew).toFixed(1)}%` : "Even";
+  skewSlider.setAttribute("aria-valuetext", skewLabel(skew));
   $("#fuel").value = state.fuel;
   for (const select of document.querySelectorAll(".pill select")) {
     const opt = select.selectedOptions[0];
@@ -246,6 +265,16 @@ function renderForm(sub = {}) {
 
   $("#dist-sub").textContent = sub.dist || "";
   $("#pace-sub").textContent = sub.pace || "";
+}
+
+// Fill a centred slider's track from the middle to its thumb (the CSS
+// reads --from and --to).
+function paintCentered(slider) {
+  const min = Number(slider.min);
+  const max = Number(slider.max);
+  const pct = ((Number(slider.value) - min) / (max - min)) * 100;
+  slider.style.setProperty("--from", `${Math.min(50, pct)}%`);
+  slider.style.setProperty("--to", `${Math.max(50, pct)}%`);
 }
 
 // Fill the slider's track up to its thumb (the CSS reads --fill).
@@ -524,20 +553,14 @@ function setFromSlider(k, secs, slider) {
   update();
 }
 
-for (const [k, slider] of Object.entries(sliders)) {
-  // Keyboard and the browser's own dragging.
-  slider.addEventListener("input", () => setFromSlider(k, -Number(slider.value), slider));
-
-  // Touch or click anywhere on the track, not just the thumb, and drag
-  // from there. iOS Safari otherwise only moves a slider dragged by its
-  // thumb.
+// Touch or click anywhere on the track, not just the thumb, and drag from
+// there; onFrac gets the spot as a fraction of the track. iOS Safari
+// otherwise only moves a slider dragged by its thumb.
+function trackPointer(slider, onFrac) {
   const fromPointer = (e) => {
     const r = slider.getBoundingClientRect();
     const thumb = 13; // half the thumb: its centre can't reach the very ends
-    const frac = Math.min(1, Math.max(0, (e.clientX - r.left - thumb) / (r.width - 2 * thumb)));
-    const min = Number(slider.min);
-    const max = Number(slider.max);
-    setFromSlider(k, -(min + frac * (max - min)), slider);
+    onFrac(Math.min(1, Math.max(0, (e.clientX - r.left - thumb) / (r.width - 2 * thumb))));
   };
   // A mouse takes over at once. A finger waits to see which way it goes:
   // sideways drags the slider, a tap jumps to that spot, and a vertical
@@ -569,6 +592,60 @@ for (const [k, slider] of Object.entries(sliders)) {
   slider.addEventListener("pointercancel", () => (pending = null));
 }
 
+for (const [k, slider] of Object.entries(sliders)) {
+  // Keyboard and the browser's own dragging.
+  slider.addEventListener("input", () => setFromSlider(k, -Number(slider.value), slider));
+  trackPointer(slider, (frac) => {
+    const min = Number(slider.min);
+    const max = Number(slider.max);
+    setFromSlider(k, -(min + frac * (max - min)), slider);
+  });
+}
+
+// Pacing, in 0.1% steps.
+function setSkew(value) {
+  const skew = Math.round(-value * 10) / 10 || 0; // no "-0"
+  if (String(skew) === state.skew) return;
+  state.skew = String(skew);
+  update();
+}
+$("#skew").addEventListener("input", () => setSkew(Number($("#skew").value)));
+
+// The pacing slider is too small to aim at 0.1% steps, so it drags
+// relatively: every SKEW_PX of sideways movement is one step, wherever the
+// finger started and even past the ends of the pill. A tap nudges one
+// step towards the side tapped.
+const SKEW_PX = 6;
+{
+  const slider = $("#skew");
+  let drag = null;
+  slider.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    slider.setPointerCapture(e.pointerId);
+    drag = { x: e.clientX, value: Number(slider.value), moved: false };
+  });
+  slider.addEventListener("pointermove", (e) => {
+    if (!drag || !slider.hasPointerCapture(e.pointerId)) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) < 4) return;
+    drag.moved = true;
+    setSkew(Math.max(-SKEW_MAX, Math.min(SKEW_MAX, drag.value + Math.round(dx / SKEW_PX) / 10)));
+  });
+  slider.addEventListener("pointerup", (e) => {
+    if (drag && !drag.moved) {
+      const r = slider.getBoundingClientRect();
+      const min = Number(slider.min);
+      const max = Number(slider.max);
+      const thumbX = r.left + 7 + ((drag.value - min) / (max - min)) * (r.width - 14);
+      const step = e.clientX < thumbX ? -0.1 : 0.1;
+      setSkew(Math.max(-SKEW_MAX, Math.min(SKEW_MAX, drag.value + step)));
+    }
+    drag = null;
+  });
+  slider.addEventListener("pointercancel", () => (drag = null));
+}
+
 for (const chip of document.querySelectorAll(".chip")) {
   chip.addEventListener("click", () => {
     state.dist = chip.dataset.dist;
@@ -586,7 +663,7 @@ document.addEventListener("change", (e) => {
     if (state.pace) state.pace *= ratio;
     if (state.dist && !PRESETS[state.dist]) state.dist = String(parseFloat(state.dist) / ratio);
     state.unit = t.value;
-  } else if (["every", "skew", "fuel"].includes(t.id)) state[t.id] = t.value;
+  } else if (["every", "fuel"].includes(t.id)) state[t.id] = t.value;
   else return;
   update();
 });
@@ -622,7 +699,7 @@ function bandStrips(report, unit) {
   const meters = distInUnit() * UNIT_METERS[state.unit];
   const race = RACE_NAMES[state.dist] || `${round2(meters / UNIT_METERS[unit])} ${unit}`;
   const avg = fmtClock(digitsFor(state.pace * ratio));
-  const pacing = skew ? $("#skew").selectedOptions[0].textContent : "Even pace";
+  const pacing = skewLabel(skew);
 
   const count = Math.min(BAND_STRIPS, Math.ceil(rows.length / BAND_ROWS));
   const per = Math.ceil(rows.length / count);
