@@ -109,8 +109,8 @@ func TestPaceAnyTwo(t *testing.T) {
 		{"-time", "1:00:00", "-pace", "5:00", "-dist", "10k"},
 	} {
 		err := run(args, io.Discard)
-		if err == nil || !strings.Contains(err.Error(), "exactly two") {
-			t.Errorf("run(%q) error = %v, want 'exactly two'", args, err)
+		if err == nil || !strings.Contains(err.Error(), ":  rabbit ") {
+			t.Errorf("run(%q) error = %v, want a suggested command", args, err)
 		}
 	}
 }
