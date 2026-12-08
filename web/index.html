@@ -107,6 +107,34 @@
 
     <section id="panel" aria-label="Results"></section>
 
+    <!-- On the Training tab: a pace up an incline as a pace on the flat.
+         Kept out of #panel so typing in it isn't lost when that redraws. -->
+    <section class="incline" id="incline-card" aria-labelledby="incline-title" hidden>
+      <h2 class="panel-title" id="incline-title">Hills and treadmills</h2>
+      <p class="hint">The pace on flat ground that takes the same effort as a pace up an incline.</p>
+      <div class="card">
+        <div class="field">
+          <label for="incline-pace">Pace uphill</label>
+          <div class="value">
+            <input id="incline-pace" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done">
+            <span class="suffix">/<span class="unit-name">km</span></span>
+          </div>
+          <p class="sub" id="incline-pace-sub"></p>
+        </div>
+        <div class="field">
+          <label for="incline">Incline</label>
+          <div class="value"><output class="readout" id="incline-value" for="incline"></output><span class="suffix">%</span></div>
+          <input type="range" class="slider" id="incline" min="0" max="15" step="0.5" aria-label="Incline, percent">
+        </div>
+        <div class="field updated">
+          <span class="label" id="flat-label">Flat pace</span>
+          <div class="value"><output class="readout" id="flat-pace" aria-labelledby="flat-label"></output><span class="suffix">/<span class="unit-name">km</span></span></div>
+          <p class="sub" id="flat-pace-sub"></p>
+        </div>
+      </div>
+      <p class="hint">From the ACSM running equation, as used for treadmill training. Uphill only, up to 15%.</p>
+    </section>
+
     <footer>
       <div class="actions">
         <button type="button" id="print-band" class="text-button" hidden>Print pace band</button>

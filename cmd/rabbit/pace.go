@@ -137,6 +137,20 @@ func KPH(pace time.Duration, u Unit) float64 {
 	return u.Meters / Kilometer.Meters / pace.Hours()
 }
 
+// MaxIncline is the steepest grade, in percent, that FlatPace accepts:
+// about as steep as treadmills go, and as far as its model is tested.
+const MaxIncline = 15
+
+// FlatPace returns the pace on flat ground that takes the same effort as
+// running at pace up a slope of grade percent, e.g. a treadmill's incline.
+//
+// It uses the ACSM running equation, VO2 = 3.5 + 0.2·v + 0.9·v·grade (v in
+// m/min), the standard for treadmill work: running at v up a grade costs
+// as much as running at v·(1 + 4.5·grade) on the flat.
+func FlatPace(pace time.Duration, grade float64) time.Duration {
+	return time.Duration(float64(pace) / (1 + 4.5*grade/100))
+}
+
 // Split is one row of a splits table.
 type Split struct {
 	Number  int

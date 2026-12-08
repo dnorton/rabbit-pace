@@ -34,7 +34,7 @@ turned off automatically when output is piped or `NO_COLOR` is set.
 
 rabbit also runs in the browser at **https://code.dnorton.org/rabbit-pace/**,
 with the same calculations as the CLI: splits, negative splits, fuel stops,
-race equivalents and training zones.
+race equivalents, training zones and incline paces.
 
 Distance, time and pace are always on screen, and changing one updates the
 others: change the pace or the distance and the time follows; change the time
@@ -173,10 +173,30 @@ rabbit -time 45:30 -dist 10k -equiv
 
 # Training paces (easy, marathon, threshold, interval, repetition)
 rabbit -time 45:30 -dist 10k -zones
+
+# The flat-ground equivalent of a pace up a hill or treadmill incline
+rabbit -pace 8:00 -unit mi -incline 6
 ```
 
 The split table shows pace in both min/km and min/mi. Run `rabbit -h` for
 every flag.
+
+### Hills and treadmills: `-incline`
+
+`-incline` gives the pace on flat ground that takes the same effort as a
+pace up a slope, such as a treadmill set to an incline. It needs only a
+pace; with a time or distance as well, it's added to the usual summary.
+
+```
+$ rabbit -pace 8:00 -unit mi -incline 6
+Pace       4:58 /km · 8:00 /mi
+Incline    6%
+Flat pace  3:55 /km · 6:18 /mi
+```
+
+It uses the ACSM running equation, the usual one for treadmill training,
+for inclines from 0 to 15%. In the web app it's under **Training**, as
+*Hills and treadmills*.
 
 ### Just the numbers: `-only`
 

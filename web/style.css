@@ -75,7 +75,7 @@ button { cursor: pointer; }
 }
 
 /* Small uppercase labels, used for fields, table headers and sections. */
-.field > label, thead th, .section-label {
+.field > label, .field > .label, thead th, .section-label {
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -424,6 +424,21 @@ button.pill { border: 0; }
 }
 .vdot span:last-child { font-size: 13px; font-weight: 600; letter-spacing: 0.06em; color: var(--muted); }
 .vdot + .hint { margin: 0 4px 14px; }
+
+/* Hills and treadmills, under the training paces. Read-only values
+   (the incline, the flat pace) match the inputs' type, without the box. */
+.incline { margin-top: 28px; }
+.incline > .hint { margin: 2px 4px 14px; }
+.incline .card + .hint { margin-top: 10px; }
+.readout {
+  padding: 4px 12px;
+  font-family: var(--num);
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.updated .readout { color: var(--accent); }
 
 .table-wrap {
   background: var(--card);
