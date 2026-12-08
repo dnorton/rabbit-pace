@@ -1107,6 +1107,26 @@ async function start() {
 }
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+  const sw = navigator.serviceWorker;
+  sw.register("sw.js")
+    .then((reg) => {
+      // An app on the home screen is usually resumed, not reloaded, and
+      // the browser only looks for a new version on a load. Look whenever
+      // it comes back into view, too.
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") reg.update().catch(() => {});
+      });
+    })
+    .catch(() => {});
+  // A new version has taken over, but this page is still running the old
+  // one. Reload into it the next time the app is out of sight, rather than
+  // under someone's finger. (Settings are saved, so nothing's lost.)
+  const hadController = Boolean(sw.controller);
+  sw.addEventListener("controllerchange", () => {
+    if (!hadController) return; // the first install: nothing old is running
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") location.reload();
+    });
+  });
 }
 start();
