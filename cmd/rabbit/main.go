@@ -145,47 +145,21 @@ func buildReport(args []string) (Report, bool, error) {
 		return Report{}, false, err
 	}
 
-	given := 0
-	for _, v := range []string{*timeStr, *paceStr, *distStr} {
-		if v != "" {
-			given++
-		}
+	// Flags given, by name. -incline 0 still counts: the web app's slider
+	// passes through it.
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	if err := checkCombination(argFixer{fs, args}, set, *unitStr); err != nil {
+		return Report{}, false, err
 	}
-	// -incline 0 still counts: the web app's slider passes through it.
-	inclined := false
-	fs.Visit(func(f *flag.Flag) { inclined = inclined || f.Name == "incline" })
+	inclined := set["incline"]
 	// A pace and an incline are enough for the flat-ground equivalent.
-	paceOnly := inclined && given == 1 && *paceStr != ""
-	if given != 2 && !paceOnly {
-		msg := "give exactly two of -time, -pace and -dist; rabbit works out the third"
-		if inclined {
-			msg += " (or just -pace with -incline)"
-		}
-		return Report{}, false, errors.New(msg)
+	paceOnly := inclined && *timeStr == "" && *distStr == ""
+	if *incline < 0 {
+		return Report{}, false, fmt.Errorf("incline %g%%: rabbit works out uphill inclines only, from 0 to %d%%", *incline, MaxIncline)
 	}
-	if *incline < 0 || *incline > MaxIncline {
-		return Report{}, false, fmt.Errorf("incline %g%% must be between 0 and %d", *incline, MaxIncline)
-	}
-	if paceOnly && (*everyStr != "" || *halfway || *fuelStr != "" || *neg != 0 || *pos != 0 || *vdot || *equiv || *zones) {
-		return Report{}, false, errors.New("-every, -halfway, -fuel, -neg, -pos, -vdot, -equiv and -zones need a time or a distance as well as -pace")
-	}
-	if *only && (*everyStr != "" || *halfway || *fuelStr != "") {
-		return Report{}, false, errors.New("-every, -halfway and -fuel change the split table, which -only leaves out")
-	}
-	if *equiv && *zones {
-		return Report{}, false, errors.New("use either -equiv or -zones, not both")
-	}
-	if *equiv || *zones {
-		name := "-equiv"
-		if *zones {
-			name = "-zones"
-		}
-		if *only || *everyStr != "" || *halfway || *fuelStr != "" {
-			return Report{}, false, fmt.Errorf("%s replaces the split table, so it can't be used with -only, -every, -halfway or -fuel", name)
-		}
-	}
-	if *neg != 0 && *pos != 0 {
-		return Report{}, false, errors.New("use either -neg or -pos, not both")
+	if *incline > MaxIncline {
+		return Report{}, false, fmt.Errorf("incline %g%% is steeper than rabbit's model covers (0 to %d%%)", *incline, MaxIncline)
 	}
 	for _, p := range []float64{*neg, *pos} {
 		if p < 0 || p > 50 {
@@ -375,6 +349,16 @@ func parseFlags(fs *flag.FlagSet, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return err
+		}
+		// A typo'd flag: suggest the one it's closest to.
+		const unknown = "flag provided but not defined: -"
+		if name, ok := strings.CutPrefix(err.Error(), unknown); ok {
+			if near := closestFlag(fs, name); near != "" {
+				return &usageError{"unknown flag -" + name, []fix{
+					{how: "did you mean -" + near, args: argFixer{fs, args}.replace(name, near)},
+				}}
+			}
+			return fmt.Errorf("unknown flag -%s (run 'rabbit -h' for the list)", name)
 		}
 		return fmt.Errorf("%w (run 'rabbit -h' for help)", err)
 	}

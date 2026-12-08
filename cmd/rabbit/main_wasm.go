@@ -33,7 +33,7 @@ func calcJS(_ js.Value, argv []js.Value) any {
 
 	res := map[string]any{}
 	if r, _, err := buildReport(args); err != nil {
-		res["error"] = err.Error()
+		res["error"] = message(err) // the form builds the flags, so no suggested commands
 	} else {
 		var md strings.Builder
 		r.WriteMarkdown(&md)
