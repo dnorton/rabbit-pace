@@ -21,13 +21,16 @@ var version = "dev"
 const usage = `rabbit - running pace calculator
 
 Give any two of time, pace and distance. rabbit works out the third and
-prints a split table.
+prints a split table. Or give just a pace and -incline for the effort it
+takes on a hill or treadmill, as a pace on flat ground.
 
 Usage:
   rabbit [two of: -time <time>  -pace <pace>  -dist <distance>]
          [-unit km|mi] [-every <distance>] [-halfway]
          [-neg <percent> | -pos <percent>] [-mph] [-kph] [-md] [-only]
          [-fuel <time|distance>] [-vdot] [-equiv | -zones]
+         [-incline <percent>]
+  rabbit -pace <pace> -incline <percent> [-unit km|mi] [-mph] [-kph]
   rabbit version
 
 Flags:
@@ -54,6 +57,9 @@ Flags:
   -zones     show Daniels training paces (easy, marathon, threshold,
              interval, repetition) from VDOT, instead of the split table.
              Use a recent race, not a goal time
+  -incline 6 the pace is up a 6% slope (0 to 15%), e.g. on a treadmill:
+             add the pace on flat ground that takes the same effort,
+             from the ACSM running equation
 
 Formats:
   time/pace  hh:mm:ss, mm:ss, or Go durations like 45m30s
@@ -69,6 +75,7 @@ Examples:
   rabbit -time 3:30:00 -dist marathon -every 5k -fuel 30min
   rabbit -time 45:30 -dist 10k -equiv
   rabbit -time 45:30 -dist 10k -zones
+  rabbit -pace 8:00 -unit mi -incline 6
 `
 
 func run(args []string, out io.Writer) error {
@@ -130,6 +137,7 @@ func buildReport(args []string) (Report, bool, error) {
 	vdot := fs.Bool("vdot", false, "add the VDOT fitness score for this race result")
 	equiv := fs.Bool("equiv", false, "show equivalent times at other race distances instead of splits")
 	zones := fs.Bool("zones", false, "show Daniels training paces instead of splits")
+	incline := fs.Float64("incline", 0, "the slope of the run in percent, 0 to 15, e.g. a treadmill's incline")
 	// Report flag errors ourselves, as one line, rather than letting the
 	// flag package print them along with the whole usage text.
 	fs.SetOutput(io.Discard)
@@ -143,8 +151,23 @@ func buildReport(args []string) (Report, bool, error) {
 			given++
 		}
 	}
-	if given != 2 {
-		return Report{}, false, errors.New("give exactly two of -time, -pace and -dist; rabbit works out the third")
+	// -incline 0 still counts: the web app's slider passes through it.
+	inclined := false
+	fs.Visit(func(f *flag.Flag) { inclined = inclined || f.Name == "incline" })
+	// A pace and an incline are enough for the flat-ground equivalent.
+	paceOnly := inclined && given == 1 && *paceStr != ""
+	if given != 2 && !paceOnly {
+		msg := "give exactly two of -time, -pace and -dist; rabbit works out the third"
+		if inclined {
+			msg += " (or just -pace with -incline)"
+		}
+		return Report{}, false, errors.New(msg)
+	}
+	if *incline < 0 || *incline > MaxIncline {
+		return Report{}, false, fmt.Errorf("incline %g%% must be between 0 and %d", *incline, MaxIncline)
+	}
+	if paceOnly && (*everyStr != "" || *halfway || *fuelStr != "" || *neg != 0 || *pos != 0 || *vdot || *equiv || *zones) {
+		return Report{}, false, errors.New("-every, -halfway, -fuel, -neg, -pos, -vdot, -equiv and -zones need a time or a distance as well as -pace")
 	}
 	if *only && (*everyStr != "" || *halfway || *fuelStr != "") {
 		return Report{}, false, errors.New("-every, -halfway and -fuel change the split table, which -only leaves out")
@@ -205,6 +228,15 @@ func buildReport(args []string) (Report, bool, error) {
 		}
 	}
 
+	if paceOnly {
+		r := Report{Summary: []Field{{Label: "Pace", Value: bothPaces(pace, unit)}}}
+		r.Summary = append(r.Summary, inclineFields(pace, unit, *incline, true)...)
+		if f, ok := speedField(pace, unit, *mph, *kph); ok {
+			r.Summary = append(r.Summary, f)
+		}
+		return r, *md, nil
+	}
+
 	// Work out whichever of the three wasn't given.
 	switch {
 	case *paceStr == "":
@@ -236,21 +268,16 @@ func buildReport(args []string) (Report, bool, error) {
 		return 0
 	}
 
-	km, mi := paces(pace)
 	r := Report{Summary: []Field{
 		{Label: "Distance", Value: bothDist(meters), Calculated: *distStr == ""},
 		{Label: "Time", Value: FormatClock(total), Calculated: *timeStr == ""},
-		{Label: "Pace", Value: km + " /km · " + mi + " /mi", Calculated: *paceStr == ""},
+		{Label: "Pace", Value: bothPaces(pace, unit), Calculated: *paceStr == ""},
 	}}
-	var speeds []string
-	if *mph {
-		speeds = append(speeds, mphOf(pace)+" mph")
+	if inclined {
+		r.Summary = append(r.Summary, inclineFields(pace, unit, *incline, false)...)
 	}
-	if *kph {
-		speeds = append(speeds, kphOf(pace)+" km/h")
-	}
-	if len(speeds) > 0 {
-		r.Summary = append(r.Summary, Field{Label: "Speed", Value: strings.Join(speeds, " · ")})
+	if f, ok := speedField(pace, unit, *mph, *kph); ok {
+		r.Summary = append(r.Summary, f)
 	}
 	if skew != 0 {
 		label, pct := "Negative split", *neg
@@ -449,6 +476,39 @@ func zonesTable(zones []Zone, mph, kph bool) *Table {
 	}
 	t.LeftCols = []int{len(t.Headers) - 1}
 	return t
+}
+
+// bothPaces formats a pace (time per unit) per km and per mile, e.g.
+// "4:30 /km · 7:15 /mi".
+func bothPaces(pace time.Duration, unit Unit) string {
+	return FormatClock(PaceFor(pace, unit.Meters, Kilometer)) + " /km · " + FormatClock(PaceFor(pace, unit.Meters, Mile)) + " /mi"
+}
+
+// speedField is the "Speed" summary line for -mph and -kph, if either
+// was given.
+func speedField(pace time.Duration, unit Unit, mph, kph bool) (Field, bool) {
+	var speeds []string
+	if mph {
+		speeds = append(speeds, fmt.Sprintf("%.1f mph", MPH(pace, unit)))
+	}
+	if kph {
+		speeds = append(speeds, fmt.Sprintf("%.1f km/h", KPH(pace, unit)))
+	}
+	return Field{Label: "Speed", Value: strings.Join(speeds, " · ")}, len(speeds) > 0
+}
+
+// inclineFields are the summary lines for -incline: the slope, and the
+// pace on flat ground that takes the same effort as pace on it.
+// calculated highlights the flat pace, when it's the answer asked for.
+func inclineFields(pace time.Duration, unit Unit, grade float64, calculated bool) []Field {
+	slope := fmt.Sprintf("%g%%", grade)
+	if grade == 0 {
+		slope = "Flat"
+	}
+	return []Field{
+		{Label: "Incline", Value: slope},
+		{Label: "Flat pace", Value: bothPaces(FlatPace(pace, grade), unit), Calculated: calculated},
+	}
 }
 
 // bothDist formats meters in km and miles, e.g. "10 km · 6.21 mi".

@@ -94,3 +94,53 @@ func TestBuildReportHelp(t *testing.T) {
 		t.Errorf("buildReport(-h) error = %v, want flag.ErrHelp", err)
 	}
 }
+
+func TestBuildReportIncline(t *testing.T) {
+	field := func(r Report, label string) Field {
+		for _, f := range r.Summary {
+			if f.Label == label {
+				return f
+			}
+		}
+		return Field{}
+	}
+
+	// Just a pace and an incline: the flat pace is the answer.
+	r, _, err := buildReport([]string{"-pace", "8:00", "-unit", "mi", "-incline", "6"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := field(r, "Flat pace"); f.Value != "3:55 /km · 6:18 /mi" || !f.Calculated {
+		t.Errorf("Flat pace = %+v, want 3:55 /km · 6:18 /mi, calculated", f)
+	}
+	if f := field(r, "Incline"); f.Value != "6%" {
+		t.Errorf("Incline = %q, want 6%%", f.Value)
+	}
+	if r.Table != nil {
+		t.Error("pace and incline alone made a table")
+	}
+
+	// With a distance too, it's an extra line on the usual report.
+	r, _, err = buildReport([]string{"-pace", "4:30", "-dist", "10k", "-incline", "0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := field(r, "Flat pace"); f.Value != "4:30 /km · 7:15 /mi" || f.Calculated {
+		t.Errorf("Flat pace at 0%% = %+v, want the pace itself, not highlighted", f)
+	}
+	if r.Table == nil {
+		t.Error("splits table missing with -incline")
+	}
+
+	for _, args := range [][]string{
+		{"-pace", "4:30", "-incline", "-1"},
+		{"-pace", "4:30", "-incline", "16"},
+		{"-time", "45:00", "-incline", "6"},
+		{"-pace", "4:30", "-incline", "6", "-every", "5k"},
+		{"-pace", "4:30", "-incline", "6", "-zones"},
+	} {
+		if _, _, err := buildReport(args); err == nil {
+			t.Errorf("buildReport(%q) succeeded, want an error", args)
+		}
+	}
+}

@@ -37,7 +37,13 @@ const DEFAULTS = {
   fuel: "",
   fuelTime: "30min", // the last time and distance picked in the fuel
   fuelDist: "", //      sheet, for switching between the two
+  // Hills and treadmills (Training tab): a pace uphill, in seconds per
+  // unit, and the incline in percent.
+  inclinePace: 300,
+  incline: 6,
 };
+// The incline slider's range, in percent: about what treadmills offer.
+const INCLINE_MAX = 15;
 
 // Pacing: state.skew is the negative split in percent (below 0, a positive
 // split). Its slider, in the pacing sheet, runs from positive on the left to
@@ -66,6 +72,8 @@ function load() {
   if (!["time", "pace", "dist"].includes(s.solve) || (s.solve === "dist" && !s.solveDist)) s.solve = "time";
   // Pacing used to go to 5%; the slider stops at 1.5%.
   s.skew = String(Math.max(-SKEW_MAX, Math.min(SKEW_MAX, Number(s.skew) || 0)));
+  s.incline = Math.max(0, Math.min(INCLINE_MAX, Number(s.incline) || 0));
+  if (!(s.inclinePace > 0)) s.inclinePace = DEFAULTS.inclinePace;
   return s;
 }
 
@@ -454,6 +462,7 @@ function showMessage(text, isError = false) {
 
 function update() {
   save();
+  renderIncline();
   if (!ready) return renderForm();
 
   const panel = $("#panel");
@@ -922,6 +931,7 @@ document.addEventListener("change", (e) => {
     // Switching units keeps the same run: convert what was typed.
     const ratio = UNIT_METERS[t.value] / UNIT_METERS[state.unit];
     if (state.pace) state.pace *= ratio;
+    state.inclinePace *= ratio;
     if (state.dist && !PRESETS[state.dist]) state.dist = String(parseFloat(state.dist) / ratio);
     state.unit = t.value;
     // Keep custom lengths in the new unit, rounded to a half.
@@ -948,6 +958,73 @@ $("#both").addEventListener("click", () => {
   state.both = !state.both;
   update();
 });
+
+// ---- Hills and treadmills -------------------------------------------------
+// A card on the Training tab: a pace up an incline, and the pace on flat
+// ground that takes the same effort. The engine does the sums (-incline).
+
+const inclinePace = $("#incline-pace");
+const inclineSlider = $("#incline");
+
+function renderIncline() {
+  const card = $("#incline-card");
+  card.hidden = state.tab !== "zones";
+  if (card.hidden) return;
+
+  const grade = state.incline;
+  inclineSlider.value = String(grade);
+  inclineSlider.setAttribute("aria-valuetext", `${grade}%`);
+  paintSlider(inclineSlider);
+  $("#incline-value").textContent = String(grade);
+  if (document.activeElement !== inclinePace) inclinePace.value = fmtClock(digitsFor(state.inclinePace));
+
+  const res = ready && state.inclinePace > 0
+    ? calc(["-unit", state.unit, "-pace", clockArg(state.inclinePace), "-incline", String(grade), "-mph", "-kph"])
+    : null;
+  if (!res || res.error) {
+    $("#flat-pace").textContent = "–";
+    $("#flat-pace-sub").textContent = $("#incline-pace-sub").textContent = "";
+    return;
+  }
+  const u = state.unit;
+  const pick = (label, re) => field(res.report, label).match(re)?.[0] || "";
+  const inOther = new RegExp(`[\\d:]+ /${OTHER[u]}`);
+  // Treadmills show speed, so give it under the pace.
+  const speed = pick("Speed", u === "km" ? /[\d.]+ km\/h/ : /[\d.]+ mph/);
+  $("#incline-pace-sub").textContent = [pick("Pace", inOther), speed].filter(Boolean).join(" · ");
+  $("#flat-pace").textContent = pick("Flat pace", new RegExp(`[\\d:]+(?= /${u})`));
+  $("#flat-pace-sub").textContent = pick("Flat pace", inOther);
+}
+
+// Typing a pace works as in the calculator: tapping clears the field (the
+// old value stays as a placeholder), and leaving it without typing puts
+// the value back.
+inclinePace.addEventListener("focus", () => {
+  inclinePace.placeholder = inclinePace.value;
+  inclinePace.value = "";
+});
+inclinePace.addEventListener("blur", () => {
+  inclinePace.placeholder = "";
+  renderIncline();
+});
+inclinePace.addEventListener("input", () => {
+  const d = inclinePace.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 4);
+  inclinePace.value = fmtClock(d);
+  if (!d) return; // keep the last pace until there's a new one
+  state.inclinePace = secondsOf(d);
+  save();
+  renderIncline();
+});
+
+function setIncline(value) {
+  const grade = Math.max(0, Math.min(INCLINE_MAX, Math.round(value * 2) / 2));
+  if (grade === state.incline) return;
+  state.incline = grade;
+  save();
+  renderIncline();
+}
+inclineSlider.addEventListener("input", () => setIncline(Number(inclineSlider.value)));
+trackPointer(inclineSlider, (frac) => setIncline(frac * INCLINE_MAX));
 
 // ---- Pace band ------------------------------------------------------------
 
