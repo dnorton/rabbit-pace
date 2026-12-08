@@ -37,9 +37,8 @@ const DEFAULTS = {
   fuel: "",
   fuelTime: "30min", // the last time and distance picked in the fuel
   fuelDist: "", //      sheet, for switching between the two
-  // Hills and treadmills (Training tab): a pace uphill, in seconds per
-  // unit, and the incline in percent.
-  inclinePace: 300,
+  // Hills and treadmills (Training tab): the incline in percent. The pace
+  // up it is the form's pace.
   incline: 6,
 };
 // The incline slider's range, in percent: about what treadmills offer.
@@ -73,7 +72,7 @@ function load() {
   // Pacing used to go to 5%; the slider stops at 1.5%.
   s.skew = String(Math.max(-SKEW_MAX, Math.min(SKEW_MAX, Number(s.skew) || 0)));
   s.incline = Math.max(0, Math.min(INCLINE_MAX, Number(s.incline) || 0));
-  if (!(s.inclinePace > 0)) s.inclinePace = DEFAULTS.inclinePace;
+  delete s.inclinePace; // the card had its own pace before it used the form's
   return s;
 }
 
@@ -460,9 +459,19 @@ function showMessage(text, isError = false) {
   msg.classList.toggle("error", isError);
 }
 
+// paceOK is whether the form's pace is current: it's stale while the form
+// has a value missing or out of range.
+let paceOK = false;
+
 function update() {
-  save();
+  paceOK = updateForm();
   renderIncline();
+}
+
+// updateForm redraws the form and the panel, and reports whether the pace
+// came out of it.
+function updateForm() {
+  save();
   if (!ready) return renderForm();
 
   const panel = $("#panel");
@@ -497,7 +506,7 @@ function update() {
     panel.replaceChildren(el("p", { class: "notice" }, friendly(res.error)));
     share.hidden = true;
     $("#print-band").hidden = true;
-    return;
+    return true;
   }
   markdown = res.markdown;
   share.hidden = false;
@@ -505,6 +514,7 @@ function update() {
   $("#print-band").hidden = !splitsReport;
   const render = { splits: () => renderSplits(res.report.table), equiv: () => renderEquiv(res.report), zones: () => renderZones(res.report) };
   panel.replaceChildren(...render[state.tab]());
+  return true;
 }
 
 // ---- Wiring -------------------------------------------------------------
@@ -931,7 +941,6 @@ document.addEventListener("change", (e) => {
     // Switching units keeps the same run: convert what was typed.
     const ratio = UNIT_METERS[t.value] / UNIT_METERS[state.unit];
     if (state.pace) state.pace *= ratio;
-    state.inclinePace *= ratio;
     if (state.dist && !PRESETS[state.dist]) state.dist = String(parseFloat(state.dist) / ratio);
     state.unit = t.value;
     // Keep custom lengths in the new unit, rounded to a half.
@@ -960,10 +969,11 @@ $("#both").addEventListener("click", () => {
 });
 
 // ---- Hills and treadmills -------------------------------------------------
-// A card on the Training tab: a pace up an incline, and the pace on flat
-// ground that takes the same effort. The engine does the sums (-incline).
+// A card on the Training tab: the form's pace run up an incline, and the
+// pace on flat ground that takes the same effort. The engine does the sums
+// (-incline). The pace is only ever set in the form, so the two can't
+// disagree.
 
-const inclinePace = $("#incline-pace");
 const inclineSlider = $("#incline");
 
 function renderIncline() {
@@ -976,45 +986,26 @@ function renderIncline() {
   inclineSlider.setAttribute("aria-valuetext", `${grade}%`);
   paintSlider(inclineSlider);
   $("#incline-value").textContent = String(grade);
-  if (document.activeElement !== inclinePace) inclinePace.value = fmtClock(digitsFor(state.inclinePace));
 
-  const res = ready && state.inclinePace > 0
-    ? calc(["-unit", state.unit, "-pace", clockArg(state.inclinePace), "-incline", String(grade), "-mph", "-kph"])
+  const res = paceOK && state.pace > 0
+    ? calc(["-unit", state.unit, "-pace", clockArg(state.pace), "-incline", String(grade), "-mph", "-kph"])
     : null;
   if (!res || res.error) {
-    $("#flat-pace").textContent = "–";
+    $("#incline-pace").textContent = $("#flat-pace").textContent = "–";
     $("#flat-pace-sub").textContent = $("#incline-pace-sub").textContent = "";
     return;
   }
   const u = state.unit;
   const pick = (label, re) => field(res.report, label).match(re)?.[0] || "";
+  const inUnit = new RegExp(`[\\d:]+(?= /${u})`);
   const inOther = new RegExp(`[\\d:]+ /${OTHER[u]}`);
   // Treadmills show speed, so give it under the pace.
   const speed = pick("Speed", u === "km" ? /[\d.]+ km\/h/ : /[\d.]+ mph/);
+  $("#incline-pace").textContent = pick("Pace", inUnit);
   $("#incline-pace-sub").textContent = [pick("Pace", inOther), speed].filter(Boolean).join(" · ");
-  $("#flat-pace").textContent = pick("Flat pace", new RegExp(`[\\d:]+(?= /${u})`));
+  $("#flat-pace").textContent = pick("Flat pace", inUnit);
   $("#flat-pace-sub").textContent = pick("Flat pace", inOther);
 }
-
-// Typing a pace works as in the calculator: tapping clears the field (the
-// old value stays as a placeholder), and leaving it without typing puts
-// the value back.
-inclinePace.addEventListener("focus", () => {
-  inclinePace.placeholder = inclinePace.value;
-  inclinePace.value = "";
-});
-inclinePace.addEventListener("blur", () => {
-  inclinePace.placeholder = "";
-  renderIncline();
-});
-inclinePace.addEventListener("input", () => {
-  const d = inclinePace.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 4);
-  inclinePace.value = fmtClock(d);
-  if (!d) return; // keep the last pace until there's a new one
-  state.inclinePace = secondsOf(d);
-  save();
-  renderIncline();
-});
 
 function setIncline(value) {
   const grade = Math.max(0, Math.min(INCLINE_MAX, Math.round(value * 2) / 2));

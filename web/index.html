@@ -111,14 +111,12 @@
          Kept out of #panel so typing in it isn't lost when that redraws. -->
     <section class="incline" id="incline-card" aria-labelledby="incline-title" hidden>
       <h2 class="panel-title" id="incline-title">Hills and treadmills</h2>
-      <p class="hint">The pace on flat ground that takes the same effort as a pace up an incline.</p>
+      <p class="hint">Your pace from above, run up an incline, and the pace on flat ground that takes the same effort.</p>
       <div class="card">
         <div class="field">
-          <label for="incline-pace">Pace uphill</label>
-          <div class="value">
-            <input id="incline-pace" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done">
-            <span class="suffix">/<span class="unit-name">km</span></span>
-          </div>
+          <span class="label" id="incline-pace-label">Pace uphill</span>
+          <!-- Set only by the Pace field at the top; shown here, not edited. -->
+          <div class="value"><output class="readout" id="incline-pace" aria-labelledby="incline-pace-label"></output><span class="suffix">/<span class="unit-name">km</span></span></div>
           <p class="sub" id="incline-pace-sub"></p>
         </div>
         <div class="field">
