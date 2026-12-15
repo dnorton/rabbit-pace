@@ -141,6 +141,27 @@ func KPH(pace time.Duration, u Unit) float64 {
 // about as steep as treadmills go, and as far as its model is tested.
 const MaxIncline = 15
 
+// ParseInclines parses -incline: one grade in percent ("6"), or a
+// comma-separated list of them ("2,4,6,8,10"), each from 0 to MaxIncline.
+func ParseInclines(s string) ([]float64, error) {
+	var grades []float64
+	for _, part := range strings.Split(s, ",") {
+		part = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(part), "%"))
+		g, err := strconv.ParseFloat(part, 64)
+		if err != nil || math.IsNaN(g) || math.IsInf(g, 0) {
+			return nil, fmt.Errorf("incline %q isn't a number: give a percent like 6, or a list like 2,4,6", part)
+		}
+		if g < 0 {
+			return nil, fmt.Errorf("incline %g%%: rabbit works out uphill inclines only, from 0 to %d%%", g, MaxIncline)
+		}
+		if g > MaxIncline {
+			return nil, fmt.Errorf("incline %g%% is steeper than rabbit's model covers (0 to %d%%)", g, MaxIncline)
+		}
+		grades = append(grades, g)
+	}
+	return grades, nil
+}
+
 // UphillPace returns the pace up a slope of grade percent, e.g. a
 // treadmill's incline, that takes the same effort as running at pace on
 // flat ground.

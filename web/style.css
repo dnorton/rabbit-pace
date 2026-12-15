@@ -429,7 +429,8 @@ button.pill { border: 0; }
    (the incline, the paces) match the inputs' type, without the box. */
 .incline { margin-top: 28px; }
 .incline > .hint { margin: 2px 4px 14px; }
-.incline .card + .hint { margin-top: 10px; }
+.incline .card + #incline-table:not(:empty) { margin-top: 12px; }
+.incline .card + .hint, .incline #incline-table + .hint { margin-top: 10px; }
 .readout {
   padding: 4px 12px;
   font-family: var(--num);

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -139,8 +140,36 @@ func TestBuildReportIncline(t *testing.T) {
 		t.Error("splits table missing with -incline")
 	}
 
+	// A list of inclines: a table of uphill paces, -unit first.
+	r, _, err = buildReport([]string{"-pace", "5:15", "-unit", "mi", "-incline", "2, 6,10%", "-mph"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := field(r, "Uphill pace"); f.Value != "" {
+		t.Errorf("Uphill pace line with a list of inclines: %q", f.Value)
+	}
+	want := &Table{
+		Headers: []string{"Incline", "Pace /mi", "Pace /km", "MPH"},
+		Rows: []Row{
+			{Cells: []string{"2%", "5:43", "3:33", "10.5"}},
+			{Cells: []string{"6%", "6:40", "4:09", "9.0"}},
+			{Cells: []string{"10%", "7:37", "4:44", "7.9"}},
+		},
+	}
+	if !reflect.DeepEqual(r.Table, want) {
+		t.Errorf("incline table = %+v, want %+v", r.Table, want)
+	}
+	r, _, err = buildReport([]string{"-pace", "5:15", "-incline", "2,4", "-only"})
+	if err != nil || r.Table != nil {
+		t.Errorf("-only with a list of inclines: table %v, err %v; want no table", r.Table, err)
+	}
+
 	for _, args := range [][]string{
 		{"-pace", "4:30", "-incline", "-1"},
+		{"-pace", "4:30", "-incline", "2,x"},
+		{"-pace", "4:30", "-incline", "2,16"},
+		{"-pace", "4:30", "-incline", ""},
+		{"-pace", "4:30", "-dist", "10k", "-incline", "2,4"},
 		{"-pace", "4:30", "-incline", "16"},
 		{"-time", "45:00", "-incline", "6"},
 		{"-pace", "4:30", "-incline", "6", "-every", "5k"},
