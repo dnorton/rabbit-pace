@@ -105,13 +105,20 @@ func TestBuildReportIncline(t *testing.T) {
 		return Field{}
 	}
 
-	// Just a pace and an incline: the flat pace is the answer.
-	r, _, err := buildReport([]string{"-pace", "8:00", "-unit", "mi", "-incline", "6"})
+	// Just a pace and an incline: the pace is on the flat, and the pace
+	// uphill, with its speed for the treadmill, is the answer.
+	r, _, err := buildReport([]string{"-pace", "5:15", "-unit", "mi", "-incline", "6", "-mph"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f := field(r, "Flat pace"); f.Value != "3:55 /km · 6:18 /mi" || !f.Calculated {
-		t.Errorf("Flat pace = %+v, want 3:55 /km · 6:18 /mi, calculated", f)
+	if f := field(r, "Flat pace"); f.Value != "3:16 /km · 5:15 /mi" || f.Calculated {
+		t.Errorf("Flat pace = %+v, want 3:16 /km · 5:15 /mi, as given", f)
+	}
+	if f := field(r, "Uphill pace"); f.Value != "4:09 /km · 6:40 /mi" || !f.Calculated {
+		t.Errorf("Uphill pace = %+v, want 4:09 /km · 6:40 /mi, calculated", f)
+	}
+	if f := field(r, "Uphill speed"); f.Value != "9.0 mph" {
+		t.Errorf("Uphill speed = %q, want 9.0 mph", f.Value)
 	}
 	if f := field(r, "Incline"); f.Value != "6%" {
 		t.Errorf("Incline = %q, want 6%%", f.Value)
@@ -125,8 +132,8 @@ func TestBuildReportIncline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f := field(r, "Flat pace"); f.Value != "4:30 /km · 7:15 /mi" || f.Calculated {
-		t.Errorf("Flat pace at 0%% = %+v, want the pace itself, not highlighted", f)
+	if f := field(r, "Uphill pace"); f.Value != "4:30 /km · 7:15 /mi" || f.Calculated {
+		t.Errorf("Uphill pace at 0%% = %+v, want the pace itself, not highlighted", f)
 	}
 	if r.Table == nil {
 		t.Error("splits table missing with -incline")

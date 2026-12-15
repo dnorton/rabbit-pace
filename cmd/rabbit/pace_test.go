@@ -299,24 +299,25 @@ func TestFuelMarkers(t *testing.T) {
 	}
 }
 
-func TestFlatPace(t *testing.T) {
+func TestUphillPace(t *testing.T) {
 	tests := []struct {
 		pace  string
 		grade float64
 		want  string
 	}{
 		{"8:00", 0, "8:00"},
-		{"8:00", 6, "6:18"},   // 480 s / 1.27
-		{"10:00", 10, "6:54"}, // 600 s / 1.45
-		{"4:30", 1, "4:18"},
+		{"5:15", 6, "6:40"},  // 315 s × 1.27
+		{"6:18", 6, "8:00"},  // 378 s × 1.27
+		{"6:00", 10, "8:42"}, // 360 s × 1.45
+		{"4:30", 1, "4:42"},  // 270 s × 1.045
 	}
 	for _, tt := range tests {
 		pace, err := ParseClock(tt.pace)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := FormatClock(FlatPace(pace, tt.grade)); got != tt.want {
-			t.Errorf("FlatPace(%s, %g%%) = %s, want %s", tt.pace, tt.grade, got, tt.want)
+		if got := FormatClock(UphillPace(pace, tt.grade)); got != tt.want {
+			t.Errorf("UphillPace(%s, %g%%) = %s, want %s", tt.pace, tt.grade, got, tt.want)
 		}
 	}
 }

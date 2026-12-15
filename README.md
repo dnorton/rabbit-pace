@@ -174,8 +174,8 @@ rabbit -time 45:30 -dist 10k -equiv
 # Training paces (easy, marathon, threshold, interval, repetition)
 rabbit -time 45:30 -dist 10k -zones
 
-# The flat-ground equivalent of a pace up a hill or treadmill incline
-rabbit -pace 8:00 -unit mi -incline 6
+# The pace up a hill or treadmill incline that takes the effort of a flat pace
+rabbit -pace 5:15 -unit mi -incline 6 -mph
 ```
 
 The split table shows pace in both min/km and min/mi. Run `rabbit -h` for
@@ -183,15 +183,17 @@ every flag.
 
 ### Hills and treadmills: `-incline`
 
-`-incline` gives the pace on flat ground that takes the same effort as a
-pace up a slope, such as a treadmill set to an incline. It needs only a
-pace; with a time or distance as well, it's added to the usual summary.
+`-incline` treats `-pace` as your pace on flat ground and gives the pace up
+a slope that takes the same effort: what to set a treadmill to once it's on
+an incline. It needs only a pace, and `-mph` or `-kph` then give the uphill
+speed. With a time or distance as well, it's added to the usual summary.
 
 ```
-$ rabbit -pace 8:00 -unit mi -incline 6
-Pace       4:58 /km · 8:00 /mi
-Incline    6%
-Flat pace  3:55 /km · 6:18 /mi
+$ rabbit -pace 5:15 -unit mi -incline 6 -mph
+Flat pace     3:16 /km · 5:15 /mi
+Incline       6%
+Uphill pace   4:09 /km · 6:40 /mi
+Uphill speed  9.0 mph
 ```
 
 It uses the ACSM running equation, the usual one for treadmill training,

@@ -209,7 +209,7 @@ func checkCombination(a argFixer, set map[string]bool, unit string) error {
 		return out
 	}
 
-	// A pace and an incline are enough for the flat-ground equivalent.
+	// A pace and an incline are enough for the pace uphill.
 	paceOnly := set["incline"] && given == 1 && hasPace
 	switch {
 	case given == 3:
@@ -256,7 +256,7 @@ func checkCombination(a argFixer, set map[string]bool, unit string) error {
 		return &usageError{"-pace needs a distance, a time or an incline to go with it", []fix{
 			{how: "for the finish time, add a distance", args: a.add("-dist", ex.dist)},
 			{how: "for the distance, add a time", args: a.add("-time", ex.time)},
-			{how: "for the flat pace, add an incline", args: a.add("-incline", "6")},
+			{how: "for the pace uphill, add an incline", args: a.add("-incline", "6")},
 		}}
 	case hasTime:
 		msg := "-time needs a distance or a pace to go with it"
