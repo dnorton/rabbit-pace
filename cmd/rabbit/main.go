@@ -30,7 +30,8 @@ Usage:
          [-neg <percent> | -pos <percent>] [-mph] [-kph] [-md] [-only]
          [-fuel <time|distance>] [-vdot] [-equiv | -zones]
          [-incline <percent>]
-  rabbit -pace <pace> -incline <percent> [-unit km|mi] [-mph] [-kph]
+  rabbit -pace <pace> -incline <percent>[,<percent>...] [-unit km|mi]
+         [-mph] [-kph] [-md]
   rabbit version
 
 Flags:
@@ -60,7 +61,8 @@ Flags:
   -incline 6 add the pace up a 6% slope (0 to 15%), e.g. on a treadmill,
              that takes the same effort as -pace on flat ground, from
              the ACSM running equation. With just -pace, -mph and -kph
-             give the uphill speed, for setting the treadmill
+             give the uphill speed, for setting the treadmill. With just
+             -pace, a list (-incline 2,4,6,8,10) gives a table of them
 
 Formats:
   time/pace  hh:mm:ss, mm:ss, or Go durations like 45m30s
@@ -77,6 +79,7 @@ Examples:
   rabbit -time 45:30 -dist 10k -equiv
   rabbit -time 45:30 -dist 10k -zones
   rabbit -pace 8:00 -unit mi -incline 6
+  rabbit -pace 8:00 -unit mi -incline 2,4,6,8,10 -mph
 `
 
 func run(args []string, out io.Writer) error {
@@ -138,7 +141,7 @@ func buildReport(args []string) (Report, bool, error) {
 	vdot := fs.Bool("vdot", false, "add the VDOT fitness score for this race result")
 	equiv := fs.Bool("equiv", false, "show equivalent times at other race distances instead of splits")
 	zones := fs.Bool("zones", false, "show Daniels training paces instead of splits")
-	incline := fs.Float64("incline", 0, "the slope of the run in percent, 0 to 15, e.g. a treadmill's incline")
+	inclineStr := fs.String("incline", "", "a slope in percent, 0 to 15, e.g. a treadmill's incline, or a list like 2,4,6,8,10")
 	// Report flag errors ourselves, as one line, rather than letting the
 	// flag package print them along with the whole usage text.
 	fs.SetOutput(io.Discard)
@@ -156,11 +159,30 @@ func buildReport(args []string) (Report, bool, error) {
 	inclined := set["incline"]
 	// A pace and an incline are enough for the pace uphill.
 	paceOnly := inclined && *timeStr == "" && *distStr == ""
-	if *incline < 0 {
-		return Report{}, false, fmt.Errorf("incline %g%%: rabbit works out uphill inclines only, from 0 to %d%%", *incline, MaxIncline)
+	var grades []float64
+	if inclined {
+		var err error
+		if grades, err = ParseInclines(*inclineStr); err != nil {
+			return Report{}, false, err
+		}
 	}
-	if *incline > MaxIncline {
-		return Report{}, false, fmt.Errorf("incline %g%% is steeper than rabbit's model covers (0 to %d%%)", *incline, MaxIncline)
+	// A list of inclines is a table of uphill paces, which only fits a
+	// pace on its own: with a time or distance there's a split table.
+	if len(grades) > 1 && !paceOnly {
+		a := argFixer{fs, args}
+		var race []string
+		for _, name := range []string{"time", "dist"} {
+			if set[name] {
+				race = append(race, name)
+			}
+		}
+		return Report{}, false, &usageError{
+			"a list of inclines gives a table of uphill paces, so it needs just -pace, not " + listFlags(race),
+			[]fix{
+				{how: "uphill paces at each incline", args: a.drop(race...)},
+				{how: "splits, with one incline", args: append(a.drop("incline"), "-incline", fmt.Sprintf("%g", grades[0]))},
+			},
+		}
 	}
 	for _, p := range []float64{*neg, *pos} {
 		if p < 0 || p > 50 {
@@ -205,9 +227,15 @@ func buildReport(args []string) (Report, bool, error) {
 
 	if paceOnly {
 		r := Report{Summary: []Field{{Label: "Flat pace", Value: bothPaces(pace, unit)}}}
-		r.Summary = append(r.Summary, inclineFields(pace, unit, *incline, true)...)
+		if len(grades) > 1 {
+			if !*only {
+				r.Table = inclineTable(pace, unit, grades, *mph, *kph)
+			}
+			return r, *md, nil
+		}
+		r.Summary = append(r.Summary, inclineFields(pace, unit, grades[0], true)...)
 		// The speed to set on the treadmill: the uphill one.
-		if f, ok := speedField(UphillPace(pace, *incline), unit, *mph, *kph); ok {
+		if f, ok := speedField(UphillPace(pace, grades[0]), unit, *mph, *kph); ok {
 			f.Label = "Uphill speed"
 			r.Summary = append(r.Summary, f)
 		}
@@ -251,7 +279,7 @@ func buildReport(args []string) (Report, bool, error) {
 		{Label: "Pace", Value: bothPaces(pace, unit), Calculated: *paceStr == ""},
 	}}
 	if inclined {
-		r.Summary = append(r.Summary, inclineFields(pace, unit, *incline, false)...)
+		r.Summary = append(r.Summary, inclineFields(pace, unit, grades[0], false)...)
 	}
 	if f, ok := speedField(pace, unit, *mph, *kph); ok {
 		r.Summary = append(r.Summary, f)
@@ -496,6 +524,35 @@ func inclineFields(pace time.Duration, unit Unit, grade float64, calculated bool
 		{Label: "Incline", Value: slope},
 		{Label: "Uphill pace", Value: bothPaces(UphillPace(pace, grade), unit), Calculated: calculated},
 	}
+}
+
+// inclineTable lists the pace up each grade that takes the same effort
+// as pace on the flat, in -unit first, with speeds if asked for: the
+// settings for a treadmill workout that climbs.
+func inclineTable(pace time.Duration, unit Unit, grades []float64, mph, kph bool) *Table {
+	other := Mile
+	if unit == Mile {
+		other = Kilometer
+	}
+	t := &Table{Headers: []string{"Incline", "Pace /" + unit.Name, "Pace /" + other.Name}}
+	if mph {
+		t.Headers = append(t.Headers, "MPH")
+	}
+	if kph {
+		t.Headers = append(t.Headers, "KPH")
+	}
+	for _, g := range grades {
+		up := UphillPace(pace, g)
+		cells := []string{fmt.Sprintf("%g%%", g), FormatClock(up), FormatClock(PaceFor(up, unit.Meters, other))}
+		if mph {
+			cells = append(cells, fmt.Sprintf("%.1f", MPH(up, unit)))
+		}
+		if kph {
+			cells = append(cells, fmt.Sprintf("%.1f", KPH(up, unit)))
+		}
+		t.Rows = append(t.Rows, Row{Cells: cells})
+	}
+	return t
 }
 
 // bothDist formats meters in km and miles, e.g. "10 km · 6.21 mi".

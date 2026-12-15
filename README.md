@@ -176,6 +176,9 @@ rabbit -time 45:30 -dist 10k -zones
 
 # The pace up a hill or treadmill incline that takes the effort of a flat pace
 rabbit -pace 5:15 -unit mi -incline 6 -mph
+
+# ...and a table of them, for a workout that climbs
+rabbit -pace 5:15 -unit mi -incline 2,4,6,8,10 -mph
 ```
 
 The split table shows pace in both min/km and min/mi. Run `rabbit -h` for
@@ -196,9 +199,27 @@ Uphill pace   4:09 /km · 6:40 /mi
 Uphill speed  9.0 mph
 ```
 
+Give a list of inclines for a table, e.g. for a treadmill workout that
+climbs (with just `-pace`; `-md` gives it as Markdown):
+
+```
+$ rabbit -pace 5:15 -unit mi -incline 2,4,6,8,10 -mph
+Flat pace  3:16 /km · 5:15 /mi
+
+╭─────────┬──────────┬──────────┬──────╮
+│ Incline │ Pace /mi │ Pace /km │  MPH │
+├─────────┼──────────┼──────────┼──────┤
+│      2% │     5:43 │     3:33 │ 10.5 │
+│      4% │     6:12 │     3:51 │  9.7 │
+│      6% │     6:40 │     4:09 │  9.0 │
+│      8% │     7:08 │     4:26 │  8.4 │
+│     10% │     7:37 │     4:44 │  7.9 │
+╰─────────┴──────────┴──────────┴──────╯
+```
+
 It uses the ACSM running equation, the usual one for treadmill training,
 for inclines from 0 to 15%. In the web app it's under **Training**, as
-*Hills and treadmills*.
+*Hills and treadmills*: a slider for one incline, and a table from 2 to 10%.
 
 ### Just the numbers: `-only`
 

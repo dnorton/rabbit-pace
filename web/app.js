@@ -43,6 +43,9 @@ const DEFAULTS = {
 };
 // The incline slider's range, in percent: about what treadmills offer.
 const INCLINE_MAX = 15;
+// The inclines in the Hills and treadmills table, with the slider's own
+// added when it's between them.
+const INCLINE_STEPS = [2, 4, 6, 8, 10];
 
 // Pacing: state.skew is the negative split in percent (below 0, a positive
 // split). Its slider, in the pacing sheet, runs from positive on the left to
@@ -993,6 +996,7 @@ function renderIncline() {
   if (!res || res.error) {
     $("#incline-pace").textContent = $("#flat-pace").textContent = "–";
     $("#flat-pace-sub").textContent = $("#incline-pace-sub").textContent = "";
+    $("#incline-table").replaceChildren();
     return;
   }
   const u = state.unit;
@@ -1005,6 +1009,32 @@ function renderIncline() {
   $("#flat-pace-sub").textContent = pick("Flat pace", inOther);
   $("#incline-pace").textContent = pick("Uphill pace", inUnit);
   $("#incline-pace-sub").textContent = [pick("Uphill pace", inOther), speed].filter(Boolean).join(" · ");
+  renderInclineTable(grade);
+}
+
+// The table under the card: the form's pace up each of INCLINE_STEPS,
+// with the slider's incline picked out.
+function renderInclineTable(grade) {
+  const grades = INCLINE_STEPS.includes(grade) || grade === 0
+    ? INCLINE_STEPS
+    : [...INCLINE_STEPS, grade].sort((a, b) => a - b);
+  const u = state.unit;
+  const res = calc(["-unit", u, "-pace", clockArg(state.pace), "-incline", grades.join(","), u === "km" ? "-kph" : "-mph"]);
+  const t = res.report?.table;
+  if (res.error || !t) {
+    $("#incline-table").replaceChildren();
+    return;
+  }
+  const col = (name) => t.headers.indexOf(name);
+  const iSpeed = col(u === "km" ? "KPH" : "MPH");
+  const rows = t.rows.map((row) => {
+    const c = row.cells;
+    return el("tr", { class: parseFloat(c[col("Incline")]) === grade ? "mark" : undefined },
+      el("th", { scope: "row", class: "first" }, c[col("Incline")]),
+      el("td", {}, ...withAlt(c[col(`Pace /${u}`)], c[col(`Pace /${OTHER[u]}`)])),
+      el("td", {}, c[iSpeed]));
+  });
+  $("#incline-table").replaceChildren(table(["Incline", paceHeader(), u === "km" ? "km/h" : "mph"], rows));
 }
 
 function setIncline(value) {
