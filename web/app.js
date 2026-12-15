@@ -37,8 +37,8 @@ const DEFAULTS = {
   fuel: "",
   fuelTime: "30min", // the last time and distance picked in the fuel
   fuelDist: "", //      sheet, for switching between the two
-  // Hills and treadmills (Training tab): the incline in percent. The pace
-  // up it is the form's pace.
+  // Hills and treadmills (Training tab): the incline in percent. The form's
+  // pace is the pace on the flat.
   incline: 6,
 };
 // The incline slider's range, in percent: about what treadmills offer.
@@ -969,9 +969,9 @@ $("#both").addEventListener("click", () => {
 });
 
 // ---- Hills and treadmills -------------------------------------------------
-// A card on the Training tab: the form's pace run up an incline, and the
-// pace on flat ground that takes the same effort. The engine does the sums
-// (-incline). The pace is only ever set in the form, so the two can't
+// A card on the Training tab: the form's pace on flat ground, and the pace
+// up an incline that takes the same effort, for setting a treadmill. The
+// engine does the sums (-incline). The pace is only ever set in the form, so the two can't
 // disagree.
 
 const inclineSlider = $("#incline");
@@ -999,12 +999,12 @@ function renderIncline() {
   const pick = (label, re) => field(res.report, label).match(re)?.[0] || "";
   const inUnit = new RegExp(`[\\d:]+(?= /${u})`);
   const inOther = new RegExp(`[\\d:]+ /${OTHER[u]}`);
-  // Treadmills show speed, so give it under the pace.
-  const speed = pick("Speed", u === "km" ? /[\d.]+ km\/h/ : /[\d.]+ mph/);
-  $("#incline-pace").textContent = pick("Pace", inUnit);
-  $("#incline-pace-sub").textContent = [pick("Pace", inOther), speed].filter(Boolean).join(" · ");
+  // Treadmills show speed, so give the uphill one under its pace.
+  const speed = pick("Uphill speed", u === "km" ? /[\d.]+ km\/h/ : /[\d.]+ mph/);
   $("#flat-pace").textContent = pick("Flat pace", inUnit);
   $("#flat-pace-sub").textContent = pick("Flat pace", inOther);
+  $("#incline-pace").textContent = pick("Uphill pace", inUnit);
+  $("#incline-pace-sub").textContent = [pick("Uphill pace", inOther), speed].filter(Boolean).join(" · ");
 }
 
 function setIncline(value) {

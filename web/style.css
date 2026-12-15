@@ -426,7 +426,7 @@ button.pill { border: 0; }
 .vdot + .hint { margin: 0 4px 14px; }
 
 /* Hills and treadmills, under the training paces. Read-only values
-   (the incline, the flat pace) match the inputs' type, without the box. */
+   (the incline, the paces) match the inputs' type, without the box. */
 .incline { margin-top: 28px; }
 .incline > .hint { margin: 2px 4px 14px; }
 .incline .card + .hint { margin-top: 10px; }

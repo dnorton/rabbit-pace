@@ -21,8 +21,8 @@ var version = "dev"
 const usage = `rabbit - running pace calculator
 
 Give any two of time, pace and distance. rabbit works out the third and
-prints a split table. Or give just a pace and -incline for the effort it
-takes on a hill or treadmill, as a pace on flat ground.
+prints a split table. Or give just a pace on flat ground and -incline for
+the pace that takes the same effort up a hill or treadmill incline.
 
 Usage:
   rabbit [two of: -time <time>  -pace <pace>  -dist <distance>]
@@ -57,9 +57,10 @@ Flags:
   -zones     show Daniels training paces (easy, marathon, threshold,
              interval, repetition) from VDOT, instead of the split table.
              Use a recent race, not a goal time
-  -incline 6 the pace is up a 6% slope (0 to 15%), e.g. on a treadmill:
-             add the pace on flat ground that takes the same effort,
-             from the ACSM running equation
+  -incline 6 add the pace up a 6% slope (0 to 15%), e.g. on a treadmill,
+             that takes the same effort as -pace on flat ground, from
+             the ACSM running equation. With just -pace, -mph and -kph
+             give the uphill speed, for setting the treadmill
 
 Formats:
   time/pace  hh:mm:ss, mm:ss, or Go durations like 45m30s
@@ -153,7 +154,7 @@ func buildReport(args []string) (Report, bool, error) {
 		return Report{}, false, err
 	}
 	inclined := set["incline"]
-	// A pace and an incline are enough for the flat-ground equivalent.
+	// A pace and an incline are enough for the pace uphill.
 	paceOnly := inclined && *timeStr == "" && *distStr == ""
 	if *incline < 0 {
 		return Report{}, false, fmt.Errorf("incline %g%%: rabbit works out uphill inclines only, from 0 to %d%%", *incline, MaxIncline)
@@ -203,9 +204,11 @@ func buildReport(args []string) (Report, bool, error) {
 	}
 
 	if paceOnly {
-		r := Report{Summary: []Field{{Label: "Pace", Value: bothPaces(pace, unit)}}}
+		r := Report{Summary: []Field{{Label: "Flat pace", Value: bothPaces(pace, unit)}}}
 		r.Summary = append(r.Summary, inclineFields(pace, unit, *incline, true)...)
-		if f, ok := speedField(pace, unit, *mph, *kph); ok {
+		// The speed to set on the treadmill: the uphill one.
+		if f, ok := speedField(UphillPace(pace, *incline), unit, *mph, *kph); ok {
+			f.Label = "Uphill speed"
 			r.Summary = append(r.Summary, f)
 		}
 		return r, *md, nil
@@ -482,8 +485,8 @@ func speedField(pace time.Duration, unit Unit, mph, kph bool) (Field, bool) {
 }
 
 // inclineFields are the summary lines for -incline: the slope, and the
-// pace on flat ground that takes the same effort as pace on it.
-// calculated highlights the flat pace, when it's the answer asked for.
+// pace up it that takes the same effort as pace on flat ground.
+// calculated highlights the uphill pace, when it's the answer asked for.
 func inclineFields(pace time.Duration, unit Unit, grade float64, calculated bool) []Field {
 	slope := fmt.Sprintf("%g%%", grade)
 	if grade == 0 {
@@ -491,7 +494,7 @@ func inclineFields(pace time.Duration, unit Unit, grade float64, calculated bool
 	}
 	return []Field{
 		{Label: "Incline", Value: slope},
-		{Label: "Flat pace", Value: bothPaces(FlatPace(pace, grade), unit), Calculated: calculated},
+		{Label: "Uphill pace", Value: bothPaces(UphillPace(pace, grade), unit), Calculated: calculated},
 	}
 }
 
